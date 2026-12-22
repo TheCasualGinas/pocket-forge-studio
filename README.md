@@ -2,6 +2,10 @@
 
 A mobile-first retro 2D game maker for Android inspired by **GB Studio** and **PICO-8**, built with Flutter. Create games directly on your phone using visual **Scenes, Actors, Triggers, and vertical Event Scripting** — no coding required — and export standalone single-file `.html` web games or `.json` projects.
 
+## Download Android APK
+
+- **[Download PocketForge-Studio-v0.1.0.apk (Android 7.0+)](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.1.0.apk)**
+
 ## Features
 
 - **4 Built-in Scene Types + Extensible Mechanics:**
