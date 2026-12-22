@@ -8,11 +8,13 @@ import 'package:pocket_forge/l10n/app_strings.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/palette.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
+import 'package:pocket_forge/services/font_service.dart';
+import 'package:pocket_forge/services/platform_bridge.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/widgets/sprite_preview.dart';
 
-/// Asset Studio: Import PNG SpriteSheets / Tilesets / Audio (WAV/MP3/OGG),
-/// Action-to-Frame Animation Mapper ("chọn animation frame nào với thao tác nào"),
+/// Asset Studio: Import PNG SpriteSheets / Tilesets / Audio (WAV/MP3/OGG) / Fonts (TTF/OTF),
+/// Sync external files dropped into `<Project>/assets/`, Action-to-Frame Animation Mapper,
 /// and built-in Quick Pixel Sprite Editor.
 class AssetsEditorTab extends StatefulWidget {
   final EditorController controller;
@@ -44,16 +46,75 @@ class _AssetsEditorTabState extends State<AssetsEditorTab> {
     if (proj == null) return const SizedBox.shrink();
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         children: [
+          // Folder sync & open bar
+          Container(
+            color: const Color(0xFF121626),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    proj.folderPath != null
+                        ? '${proj.folderPath}/assets/'
+                        : 'assets/',
+                    style: const TextStyle(fontSize: 10, color: Colors.white54),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: () async {
+                    final n = await widget.controller.syncCurrentProjectFolder();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('${s.t('synced_assets')} (+$n)'),
+                          duration: const Duration(milliseconds: 1400),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.sync, size: 15, color: Color(0xFF2CE8F5)),
+                  label: Text(s.t('sync_folder'),
+                      style: const TextStyle(fontSize: 11)),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.folder_open,
+                      size: 17, color: Color(0xFFFEE761)),
+                  tooltip: s.t('open_in_folder'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 28),
+                  onPressed: () async {
+                    final dir =
+                        await widget.controller.storage.ensureProjectFolders(proj);
+                    final target = '${dir.path}/assets';
+                    final ok = await PlatformBridge.openFolder(target);
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Assets folder: $target')),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
           Container(
             color: const Color(0xFF171B2E),
             child: TabBar(
+              isScrollable: false,
+              labelStyle: const TextStyle(fontSize: 11),
               tabs: [
-                Tab(icon: const Icon(Icons.animation, size: 18), text: s.t('sprites')),
-                Tab(icon: const Icon(Icons.grid_view, size: 18), text: s.t('tilesets')),
-                Tab(icon: const Icon(Icons.music_note, size: 18), text: s.t('audio')),
+                Tab(icon: const Icon(Icons.animation, size: 17), text: s.t('sprites')),
+                Tab(icon: const Icon(Icons.grid_view, size: 17), text: s.t('tilesets')),
+                Tab(icon: const Icon(Icons.music_note, size: 17), text: s.t('audio')),
+                Tab(icon: const Icon(Icons.font_download, size: 17), text: s.t('fonts')),
               ],
             ),
           ),
@@ -63,6 +124,7 @@ class _AssetsEditorTabState extends State<AssetsEditorTab> {
                 _buildSpritesView(context, proj, s),
                 _buildTilesetsView(context, proj, s),
                 _buildAudioView(context, proj, s),
+                _buildFontsView(context, proj, s),
               ],
             ),
           ),
@@ -315,12 +377,19 @@ class _AssetsEditorTabState extends State<AssetsEditorTab> {
 
     if (confirmed != true) return;
     widget.controller.pushUndoSnapshot();
+    final relPath = await widget.controller.storage.saveAssetFileToProject(
+      proj,
+      'sprites',
+      picked.name,
+      bytes,
+    );
     final spr = SpriteAsset(
       id: 'spr_${DateTime.now().millisecondsSinceEpoch}',
       name: name.isEmpty ? 'Sprite PNG' : name,
       frameWidth: fw,
       frameHeight: fh,
       pngBase64: base64Encode(bytes),
+      assetPath: relPath,
       imageWidth: imgW,
       imageHeight: imgH,
       animations: {
@@ -368,17 +437,23 @@ class _AssetsEditorTabState extends State<AssetsEditorTab> {
     decoded.dispose();
 
     widget.controller.pushUndoSnapshot();
+    final relPath = await widget.controller.storage.saveAssetFileToProject(
+      proj,
+      'tilesets',
+      picked.name,
+      bytes,
+    );
     final ts = TilesetAsset(
       id: 'ts_${DateTime.now().millisecondsSinceEpoch}',
       name: picked.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
       tileSize: proj.tileSize,
       pngBase64: base64Encode(bytes),
+      assetPath: relPath,
       imageWidth: imgW,
       imageHeight: imgH,
     );
     proj.tilesets.add(ts);
     await widget.controller.refreshTilesetCache(ts);
-    // Switch current scene to use newly imported tileset optionally
     final sc = widget.controller.currentScene;
     if (sc != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -411,13 +486,143 @@ class _AssetsEditorTabState extends State<AssetsEditorTab> {
       _ => 'audio/wav',
     };
     widget.controller.pushUndoSnapshot();
+    final relPath = await widget.controller.storage.saveAssetFileToProject(
+      proj,
+      'audio',
+      picked.name,
+      bytes,
+    );
     proj.audioAssets.add(AudioAsset(
       id: 'aud_${DateTime.now().millisecondsSinceEpoch}',
       name: picked.name,
       kind: bytes.length > 150000 ? 'bgm' : 'sfx',
       fileBase64: base64Encode(bytes),
+      assetPath: relPath,
       mimeType: mime,
     ));
+    widget.controller.markDirty();
+  }
+
+  Widget _buildFontsView(BuildContext context, GameProject proj, AppStrings s) {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        FilledButton.icon(
+          onPressed: () => _importFontFile(proj),
+          icon: const Icon(Icons.font_download),
+          label: Text(s.t('import_font')),
+        ),
+        const SizedBox(height: 12),
+        for (final f in proj.fonts)
+          Card(
+            color: proj.defaultFontId == f.id
+                ? const Color(0xFF212B4A)
+                : const Color(0xFF1C2138),
+            margin: const EdgeInsets.only(bottom: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(
+                color: proj.defaultFontId == f.id
+                    ? const Color(0xFF2CE8F5)
+                    : const Color(0xFF2E3656),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          f.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (proj.defaultFontId == f.id)
+                        const Chip(
+                          label: Text('DEFAULT', style: TextStyle(fontSize: 10)),
+                          visualDensity: VisualDensity.compact,
+                        )
+                      else
+                        TextButton(
+                          onPressed: () {
+                            proj.defaultFontId = f.id;
+                            widget.controller.markDirty();
+                          },
+                          child: const Text('Use'),
+                        ),
+                      if (!f.isBuiltin)
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              size: 18, color: Colors.redAccent),
+                          onPressed: () {
+                            proj.fonts.remove(f);
+                            if (proj.defaultFontId == f.id) {
+                              proj.defaultFontId = 'font_unifont';
+                            }
+                            widget.controller.markDirty();
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101320),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      s.t('font_preview_sample'),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontFamily: f.familyName,
+                        fontFamilyFallback: FontService.universalFallbacks,
+                        color: const Color(0xFFFEE761),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _importFontFile(GameProject proj) async {
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['ttf', 'otf'],
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    final ext = (picked.extension ?? 'ttf').toLowerCase();
+    final cleanName = picked.name.replaceAll(RegExp(r'\.(ttf|otf)$', caseSensitive: false), '');
+    final id = 'font_${DateTime.now().millisecondsSinceEpoch}';
+    final relPath = await widget.controller.storage.saveAssetFileToProject(
+      proj,
+      'fonts',
+      picked.name,
+      bytes,
+    );
+    final font = FontAsset(
+      id: id,
+      name: cleanName,
+      familyName: 'CustomFont_$id',
+      isBuiltin: false,
+      assetPath: relPath,
+      fileBase64: base64Encode(bytes),
+      format: ext == 'otf' ? 'otf' : 'ttf',
+    );
+    await FontService.loadFont(font);
+    widget.controller.pushUndoSnapshot();
+    proj.fonts.add(font);
+    proj.defaultFontId = font.id;
     widget.controller.markDirty();
   }
 

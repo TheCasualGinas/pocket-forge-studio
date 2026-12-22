@@ -98,6 +98,7 @@ class GameEvent {
         });
       case GameEventType.setVariable:
         return GameEvent(id: id, type: type, params: {
+          'varScope': 'global', // 'global' or 'local'
           'varName': 'coins',
           'op': 'add', // set, add, sub
           'value': 1,
@@ -107,6 +108,7 @@ class GameEvent {
           id: id,
           type: type,
           params: {
+            'varScope': 'global', // 'global' or 'local'
             'varName': 'has_key',
             'op': '==', // ==, !=, >, <, >=, <=
             'value': 1,
@@ -243,13 +245,15 @@ class GameEvent {
       case GameEventType.screenFade:
         return 'Fade ${params['direction'] ?? 'out'} (${params['durationMs'] ?? 400}ms)';
       case GameEventType.setVariable:
+        final sc = params['varScope'] == 'local' ? '[L]' : '[G]';
         final v = params['varName'] ?? 'var';
         final op = params['op'] ?? 'set';
         final val = params['value'] ?? 0;
         final sym = op == 'add' ? '+=' : (op == 'sub' ? '-=' : '=');
-        return '$v $sym $val';
+        return '$sc $v $sym $val';
       case GameEventType.ifCondition:
-        return 'IF ${params['varName']} ${params['op']} ${params['value']}';
+        final sc = params['varScope'] == 'local' ? '[L]' : '[G]';
+        return 'IF $sc ${params['varName']} ${params['op']} ${params['value']}';
       case GameEventType.wait:
         return '${params['durationMs'] ?? 500} ms';
       case GameEventType.moveActor:

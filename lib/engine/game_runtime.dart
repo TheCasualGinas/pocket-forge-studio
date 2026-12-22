@@ -108,19 +108,23 @@ class RuntimeProjectile {
 class _ScriptFrame {
   final List<GameEvent> events;
   final String? ownerActorId;
+  final String? ownerTriggerId;
   int index = 0;
 
-  _ScriptFrame(this.events, {this.ownerActorId});
+  _ScriptFrame(this.events, {this.ownerActorId, this.ownerTriggerId});
 }
 
 /// Complete headless-testable 2D retro game engine supporting Top-Down, Platformer,
-/// Adventure/Action, Point & Click, Camera Zoom/Pan/Shake, AI, HUD, and nested GB Studio events.
+/// Adventure/Action, Point & Click, Camera Zoom/Pan/Shake, AI, HUD, Global & Local Variables, and nested GB Studio events.
 class GameRuntime extends ChangeNotifier {
   final GameProject project;
   final RetroAudioService? audio;
 
   late GameScene currentScene;
-  final Map<String, int> variables = {};
+  final Map<String, int> variables = {}; // Global variables (persisted across scenes)
+  final Map<String, int> sceneLocalVars = {}; // Reset on scene leave (GB Studio style)
+  final Map<String, Map<String, int>> actorLocalVars = {};
+  final Map<String, Map<String, int>> triggerLocalVars = {};
   final List<RuntimeActor> actors = [];
   final List<RuntimeProjectile> projectiles = [];
 
@@ -257,8 +261,27 @@ class GameRuntime extends ChangeNotifier {
     playerAnimOverride = null;
 
     actors.clear();
+    // Reset all GB Studio Local Variables whenever entering/leaving a Scene
+    sceneLocalVars.clear();
+    for (final v in currentScene.localVariables) {
+      sceneLocalVars[v.name] = v.initialValue;
+    }
+    actorLocalVars.clear();
+    triggerLocalVars.clear();
+    for (final t in currentScene.triggers) {
+      final map = <String, int>{};
+      for (final v in t.localVariables) {
+        map[v.name] = v.initialValue;
+      }
+      triggerLocalVars[t.id] = map;
+    }
     for (final def in currentScene.actors) {
       actors.add(RuntimeActor(def: def, tileSize: tileSize));
+      final map = <String, int>{};
+      for (final v in def.localVariables) {
+        map[v.name] = v.initialValue;
+      }
+      actorLocalVars[def.id] = map;
     }
 
     // Initialize camera from scene config
@@ -284,9 +307,27 @@ class GameRuntime extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _pushScript(List<GameEvent> events, {String? ownerActorId}) {
+  void _pushScript(
+    List<GameEvent> events, {
+    String? ownerActorId,
+    String? ownerTriggerId,
+  }) {
     if (events.isEmpty) return;
-    _scriptStack.add(_ScriptFrame(events, ownerActorId: ownerActorId));
+    _scriptStack.add(_ScriptFrame(
+      events,
+      ownerActorId: ownerActorId,
+      ownerTriggerId: ownerTriggerId,
+    ));
+  }
+
+  Map<String, int> _localVarMap(String? ownerActorId, String? ownerTriggerId) {
+    if (ownerActorId != null) {
+      return actorLocalVars.putIfAbsent(ownerActorId, () => {});
+    }
+    if (ownerTriggerId != null) {
+      return triggerLocalVars.putIfAbsent(ownerTriggerId, () => {});
+    }
+    return sceneLocalVars;
   }
 
   /// Called when player taps A button (interact / jump / advance dialogue / confirm choice).
@@ -388,7 +429,7 @@ class GameRuntime extends ChangeNotifier {
       final th = trig.height * tileSize.toDouble();
       if (worldX >= tx && worldX <= tx + tw && worldY >= ty && worldY <= ty + th) {
         if (trig.onEnterEvents.isNotEmpty) {
-          _pushScript(trig.onEnterEvents);
+          _pushScript(trig.onEnterEvents, ownerTriggerId: trig.id);
           _advanceScripts();
           notifyListeners();
           return;
@@ -409,11 +450,16 @@ class GameRuntime extends ChangeNotifier {
     final c = activeChoices;
     if (c == null || c.choices.isEmpty) return;
     final chosen = c.choices[idx.clamp(0, c.choices.length - 1)];
-    final ownerId = _scriptStack.isNotEmpty ? _scriptStack.last.ownerActorId : null;
+    final ownerActorId = _scriptStack.isNotEmpty ? _scriptStack.last.ownerActorId : null;
+    final ownerTrigId = _scriptStack.isNotEmpty ? _scriptStack.last.ownerTriggerId : null;
     activeChoices = null;
     audio?.playSfx(project.findAudio('sfx_select'));
     if (chosen.events.isNotEmpty) {
-      _pushScript(chosen.events, ownerActorId: ownerId);
+      _pushScript(
+        chosen.events,
+        ownerActorId: ownerActorId,
+        ownerTriggerId: ownerTrigId,
+      );
     }
     _advanceScripts();
     notifyListeners();
@@ -907,7 +953,7 @@ class GameRuntime extends ChangeNotifier {
         insideId = t.id;
         if (_lastTriggerId != t.id && t.onEnterEvents.isNotEmpty) {
           _lastTriggerId = t.id;
-          _pushScript(t.onEnterEvents);
+          _pushScript(t.onEnterEvents, ownerTriggerId: t.id);
           _advanceScripts();
           return;
         }
@@ -992,18 +1038,27 @@ class GameRuntime extends ChangeNotifier {
       }
       final ev = frame.events[frame.index];
       frame.index++;
-      final sceneChanged = _executeEvent(ev, frame.ownerActorId);
+      final sceneChanged =
+          _executeEvent(ev, frame.ownerActorId, frame.ownerTriggerId);
       if (sceneChanged) return;
     }
   }
 
-  bool _executeEvent(GameEvent ev, String? ownerActorId) {
+  bool _executeEvent(
+    GameEvent ev,
+    String? ownerActorId,
+    String? ownerTriggerId,
+  ) {
     final p = ev.params;
     switch (ev.type) {
       case GameEventType.showDialogue:
         activeDialogue = ActiveDialogue(
           speaker: (p['speaker'] ?? '').toString(),
-          fullText: _interpolateVars((p['text'] ?? '').toString()),
+          fullText: _interpolateVars(
+            (p['text'] ?? '').toString(),
+            ownerActorId: ownerActorId,
+            ownerTriggerId: ownerTriggerId,
+          ),
           portraitSpriteId: (p['portraitSpriteId'] ?? '').toString(),
         );
         return false;
@@ -1011,7 +1066,11 @@ class GameRuntime extends ChangeNotifier {
       case GameEventType.showChoices:
         if (ev.choices.isNotEmpty) {
           activeChoices = ActiveChoices(
-            prompt: _interpolateVars((p['prompt'] ?? '').toString()),
+            prompt: _interpolateVars(
+              (p['prompt'] ?? '').toString(),
+              ownerActorId: ownerActorId,
+              ownerTriggerId: ownerTriggerId,
+            ),
             choices: ev.choices,
           );
         }
@@ -1025,24 +1084,28 @@ class GameRuntime extends ChangeNotifier {
         return false;
 
       case GameEventType.setVariable:
+        final isLocal = (p['varScope'] ?? 'global') == 'local';
+        final store = isLocal ? _localVarMap(ownerActorId, ownerTriggerId) : variables;
         final name = (p['varName'] ?? 'var').toString();
         final op = (p['op'] ?? 'set').toString();
         final val = (p['value'] as num?)?.toInt() ?? 0;
-        final cur = variables[name] ?? 0;
+        final cur = store[name] ?? 0;
         if (op == 'add') {
-          variables[name] = cur + val;
+          store[name] = cur + val;
         } else if (op == 'sub') {
-          variables[name] = cur - val;
+          store[name] = cur - val;
         } else {
-          variables[name] = val;
+          store[name] = val;
         }
         return false;
 
       case GameEventType.ifCondition:
+        final isLocal = (p['varScope'] ?? 'global') == 'local';
+        final store = isLocal ? _localVarMap(ownerActorId, ownerTriggerId) : variables;
         final name = (p['varName'] ?? '').toString();
         final op = (p['op'] ?? '==').toString();
         final val = (p['value'] as num?)?.toInt() ?? 0;
-        final cur = variables[name] ?? 0;
+        final cur = store[name] ?? 0;
         final matched = switch (op) {
           '==' => cur == val,
           '!=' => cur != val,
@@ -1054,7 +1117,11 @@ class GameRuntime extends ChangeNotifier {
         };
         final branch = matched ? ev.thenEvents : ev.elseEvents;
         if (branch.isNotEmpty) {
-          _pushScript(branch, ownerActorId: ownerActorId);
+          _pushScript(
+            branch,
+            ownerActorId: ownerActorId,
+            ownerTriggerId: ownerTriggerId,
+          );
         }
         return false;
 
@@ -1233,10 +1300,19 @@ class GameRuntime extends ChangeNotifier {
     return null;
   }
 
-  String _interpolateVars(String text) {
-    return text.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) {
-      final key = m.group(1)!;
-      return (variables[key] ?? 0).toString();
+  String _interpolateVars(
+    String text, {
+    String? ownerActorId,
+    String? ownerTriggerId,
+  }) {
+    final localMap = _localVarMap(ownerActorId, ownerTriggerId);
+    return text.replaceAllMapped(RegExp(r'\{(L:)?(\w+)\}'), (m) {
+      final isExplicitLocal = m.group(1) != null;
+      final key = m.group(2)!;
+      if (isExplicitLocal) {
+        return (localMap[key] ?? 0).toString();
+      }
+      return (localMap[key] ?? variables[key] ?? 0).toString();
     });
   }
 

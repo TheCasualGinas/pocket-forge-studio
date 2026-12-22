@@ -4,16 +4,25 @@ A mobile-first retro 2D game maker for Android inspired by **GB Studio** and **P
 
 ## Download Android APK
 
-- **[Download PocketForge-Studio-v0.1.0.apk (Android 7.0+)](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.1.0.apk)**
+- **[Download PocketForge-Studio-v0.2.0.apk (Android 7.0+)](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.2.0.apk)**
 
 ## Features
 
+- **Project Hub & Folder-based Projects (`/storage/emulated/0/PocketForge/<Project>/`):**
+  - Start with **Empty Project**, **New Project** (Wizard / 4-Genre Demo), or open existing projects with **Open in Folder**.
+  - Each project has its own folder (`project.json` + `assets/sprites/`, `tilesets/`, `backgrounds/`, `audio/`, `fonts/`) with automatic external asset syncing.
+- **GB Studio-Style World Canvas & Per-Scene Genres:**
+  - Infinite blank dot-grid World Canvas with draggable Scene cards, automatic `Change Scene` connection arrows, 1-tap per-scene genre switcher, and focused Scene modes (**Map & Layers** | **Objects & Camera** | **Event Scripting**).
+- **Full Layer System (Parallax, Multi-Tile, Entities, Foreground, UI/HUD):**
+  - Multiple Parallax Background layers (`parallaxX/Y`, `repeatX`), Ground & Decor tile layers, Entities layer, Foreground overlay layer, and customizable screen-space UI/HUD widgets (HP bar, Variable counter, Label, Sprite icon).
+- **Global & Local Variables (GB Studio Style):**
+  - Global Variables persist across all scenes; Local Variables (`L0`, `L1`, `L2` or custom names) are scoped per Scene/Actor/Trigger and reset automatically on scene leave.
+- **Universal Unicode Default Font + Custom TTF/OTF Fonts:**
+  - Bundled **GNU Unifont** (65,000+ Unicode BMP characters & special symbols) + **DejaVu Sans / Mono**, plus dynamic import of any `.ttf` / `.otf` from `assets/fonts/` (also embedded in exported `.html`).
+- **Safe In-App Auto-Update:**
+  - Automatically checks GitHub Releases, downloads APK updates with progress bar, triggers Android installer, and backs up + migrates older project schemas (`project.json.bak`) safely.
 - **4 Built-in Scene Types + Extensible Mechanics:**
-  - **Top-Down 2D** (4-direction RPG / Zelda / Pokémon)
-  - **Platformer 2D** (gravity, jumping, one-way platforms, ladders, hazards)
-  - **Adventure / Action** (top-down with B-button shooting, enemy HP, contact damage, `On Hit` / `On Defeat`)
-  - **Point & Click / Visual Novel** (direct touch tap-to-interact)
-  - **Custom Hybrid** (adjustable gravity, move speed, jump force, attack & tap-interact toggles)
+  - **Top-Down 2D**, **Platformer 2D**, **Adventure / Action**, **Point & Click / Visual Novel**, and **Custom Hybrid**.
 - **Custom Scene Sizes & Camera Control:**
   - Resize scenes per tile, configure Camera Mode (`Follow Player`, `Fixed Point`, `Follow Actor`), live **Camera Zoom (0.5x–3.0x)** preview frame, smooth Camera Pan/Zoom events, and Screen Shake.
 - **GB Studio-Style Vertical Event Scripting:**

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
+import 'package:pocket_forge/services/font_service.dart';
 import 'package:pocket_forge/services/project_storage.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
-import 'package:pocket_forge/ui/screens/studio_home_screen.dart';
+import 'package:pocket_forge/ui/screens/project_hub_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,11 +13,13 @@ void main() {
 class PocketForgeApp extends StatefulWidget {
   final ProjectStorage? storageOverride;
   final AppLang initialLang;
+  final bool autoCheckUpdate;
 
   const PocketForgeApp({
     super.key,
     this.storageOverride,
     this.initialLang = AppLang.vi,
+    this.autoCheckUpdate = true,
   });
 
   @override
@@ -52,6 +55,10 @@ class _PocketForgeAppState extends State<PocketForgeApp> {
       debugShowCheckedModeBanner: false,
       theme: baseTheme.copyWith(
         scaffoldBackgroundColor: const Color(0xFF0E101A),
+        textTheme: baseTheme.textTheme.apply(
+          fontFamily: 'PocketForgeSans',
+          fontFamilyFallback: FontService.universalFallbacks,
+        ),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFF2CE8F5),
           onPrimary: Color(0xFF0E101A),
@@ -72,9 +79,10 @@ class _PocketForgeAppState extends State<PocketForgeApp> {
           selectedColor: const Color(0xFF0077B6),
         ),
       ),
-      home: StudioHomeScreen(
+      home: ProjectHubScreen(
         controller: _controller,
         strings: _strings,
+        autoCheckUpdateOnStart: widget.autoCheckUpdate,
       ),
     );
   }

@@ -206,5 +206,58 @@ class AppStrings extends ChangeNotifier {
     'game_over': ('HẾT MÁU! Bấm Chơi lại', 'GAME OVER! Tap Restart'),
     'tap_to_continue': ('Bấm A hoặc chạm để tiếp tục ▼', 'Press A or tap to continue ▼'),
     'hint_point_click': ('Chạm trực tiếp vào vật thể trên màn hình!', 'Tap directly on objects on screen!'),
+
+    // v0.2 Project Hub, Folder Storage & Auto-Update
+    'empty_project': ('Dự án trống (Empty)', 'Empty Project'),
+    'empty_project_sub': ('1 Scene trống, tự xây từ đầu', '1 blank scene, build from scratch'),
+    'new_project_sub': ('Chọn độ phân giải, thể loại hoặc Game mẫu', 'Choose resolution, genre, or Demo'),
+    'open_in_folder': ('Mở trong thư mục', 'Open in Folder'),
+    'recent_projects': ('Dự án hiện có', 'Existing Projects'),
+    'sync_folder': ('Đồng bộ assets/', 'Sync assets/'),
+    'synced_assets': ('Đã đồng bộ thư mục assets/', 'Synced assets/ folder'),
+    'grant_storage': ('Cấp quyền thư mục /PocketForge', 'Grant /PocketForge Storage'),
+    'storage_ready': ('Lưu tại /storage/emulated/0/PocketForge', 'Stored in /storage/emulated/0/PocketForge'),
+    'check_update': ('Kiểm tra cập nhật', 'Check Update'),
+    'update_available': ('Có bản cập nhật mới!', 'Update Available!'),
+    'up_to_date': ('Bạn đang dùng bản mới nhất', 'You are up to date'),
+    'update_now': ('Cập nhật ngay', 'Update Now'),
+    'downloading_apk': ('Đang tải bản cập nhật APK...', 'Downloading APK update...'),
+    'update_safe_note': ('Dự án trong /PocketForge sẽ được sao lưu & nâng cấp an toàn, không mất dữ liệu.', 'Projects in /PocketForge are safely backed up & migrated without data loss.'),
+    'back_to_hub': ('Về menu Dự án', 'Project Hub'),
+
+    // v0.2 World Canvas & Scene Modes
+    'tab_world': ('World', 'World'),
+    'world_hint': ('Kéo thả sắp xếp Scene • Chạm vào Scene để vẽ Map / Object / Events', 'Drag scenes to arrange • Tap a Scene to edit Map / Objects / Events'),
+    'mode_map': ('Vẽ Map & Layer', 'Map & Layers'),
+    'mode_objects': ('Object & Camera', 'Objects & Camera'),
+    'mode_events': ('Event Scripting', 'Event Scripting'),
+    'back_to_world': ('Về World Canvas', 'Back to World'),
+    'open_scene': ('Mở chỉnh sửa Scene', 'Open Scene Editor'),
+
+    // v0.2 Layer System
+    'layers': ('Các lớp (Layers)', 'Layers'),
+    'add_layer': ('+ Thêm Layer', '+ Add Layer'),
+    'layer_parallaxBg': ('Nền Parallax (BG)', 'Parallax Background'),
+    'layer_tile': ('Lớp Tile', 'Tile Layer'),
+    'layer_entities': ('Lớp Entity (Actor/Player)', 'Entities Layer'),
+    'layer_foreground': ('Lớp Foreground (Che trên)', 'Foreground Layer'),
+    'layer_ui': ('Lớp UI / HUD', 'UI / HUD Layer'),
+    'parallax_x': ('Tốc độ Parallax X', 'Parallax Speed X'),
+    'parallax_y': ('Tốc độ Parallax Y', 'Parallax Speed Y'),
+    'repeat_x': ('Lặp ngang vô tận', 'Repeat Horizontally'),
+    'ui_widgets': ('Các phần tử UI / HUD', 'UI / HUD Widgets'),
+    'add_ui_widget': ('+ Thêm Widget HUD', '+ Add HUD Widget'),
+
+    // v0.2 Global & Local Variables
+    'var_scope': ('Phạm vi Biến', 'Variable Scope'),
+    'scope_global': ('Global (Toàn game)', 'Global (All Scenes)'),
+    'scope_local': ('Local (Riêng Scene/Actor, reset khi rời Scene)', 'Local (Per Scene/Actor, resets on leave)'),
+    'local_variables': ('Biến Local (Reset khi rời Scene)', 'Local Variables (Reset on Scene Leave)'),
+
+    // v0.2 Fonts
+    'fonts': ('Fonts', 'Fonts'),
+    'import_font': ('Nhập Font (.TTF / .OTF)', 'Import Font (.TTF / .OTF)'),
+    'default_font': ('Font mặc định của Game', 'Default Game Font'),
+    'font_preview_sample': ('Xin chào! ★♥◆ Hello 日本語 한국어 123 ±×÷', 'Xin chào! ★♥◆ Hello 日本語 한국어 123 ±×÷'),
   };
 }

@@ -7,6 +7,7 @@ import 'package:pocket_forge/engine/retro_audio_service.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
+import 'package:pocket_forge/services/font_service.dart';
 
 /// Responsive Portrait & Landscape Playtest Screen with 60fps Canvas,
 /// Typewriter Dialogue, Choice Menu, Touch Tap-to-Interact, and Virtual Gamepad.
@@ -210,6 +211,7 @@ class _PlaytestScreenState extends State<PlaytestScreen>
 
   Widget _buildDialogueOverlay(AppStrings s) {
     final dlg = _runtime.activeDialogue!;
+    final fontFam = widget.project.resolveDefaultFont().familyName;
     return Positioned(
       left: 10,
       right: 10,
@@ -232,19 +234,23 @@ class _PlaytestScreenState extends State<PlaytestScreen>
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
                     dlg.speaker,
-                    style: const TextStyle(
-                      color: Color(0xFFFEE761),
+                    style: TextStyle(
+                      color: const Color(0xFFFEE761),
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
+                      fontFamily: fontFam,
+                      fontFamilyFallback: FontService.universalFallbacks,
                     ),
                   ),
                 ),
               Text(
                 dlg.visibleText,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
                   fontSize: 14,
-                  height: 1.3,
+                  height: 1.35,
+                  fontFamily: fontFam,
+                  fontFamilyFallback: FontService.universalFallbacks,
                 ),
               ),
               Align(
@@ -263,6 +269,7 @@ class _PlaytestScreenState extends State<PlaytestScreen>
 
   Widget _buildChoicesOverlay() {
     final ch = _runtime.activeChoices!;
+    final fontFam = widget.project.resolveDefaultFont().familyName;
     return Center(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 340),
@@ -282,10 +289,12 @@ class _PlaytestScreenState extends State<PlaytestScreen>
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
                   ch.prompt,
-                  style: const TextStyle(
-                    color: Color(0xFFFEE761),
+                  style: TextStyle(
+                    color: const Color(0xFFFEE761),
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
+                    fontFamily: fontFam,
+                    fontFamilyFallback: FontService.universalFallbacks,
                   ),
                 ),
               ),
@@ -301,7 +310,13 @@ class _PlaytestScreenState extends State<PlaytestScreen>
                         horizontal: 12, vertical: 10),
                   ),
                   onPressed: () => _runtime.chooseOption(i),
-                  child: Text('${i + 1}. ${ch.choices[i].label}'),
+                  child: Text(
+                    '${i + 1}. ${ch.choices[i].label}',
+                    style: TextStyle(
+                      fontFamily: fontFam,
+                      fontFamilyFallback: FontService.universalFallbacks,
+                    ),
+                  ),
                 ),
               ),
           ],

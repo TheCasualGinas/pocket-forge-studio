@@ -143,6 +143,26 @@ class ProjectTab extends StatelessWidget {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   isExpanded: true,
+                  initialValue: proj.fonts.any((f) => f.id == proj.defaultFontId)
+                      ? proj.defaultFontId
+                      : proj.fonts.first.id,
+                  decoration: InputDecoration(labelText: s.t('default_font')),
+                  items: proj.fonts
+                      .map((f) => DropdownMenuItem(
+                            value: f.id,
+                            child: Text(f.name, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      proj.defaultFontId = v;
+                      controller.markDirty();
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: proj.sprites.any((sp) => sp.id == proj.playerSpriteId)
                       ? proj.playerSpriteId
                       : proj.sprites.first.id,

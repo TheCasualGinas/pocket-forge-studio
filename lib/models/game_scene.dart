@@ -1,4 +1,6 @@
 import 'package:pocket_forge/models/game_event.dart';
+import 'package:pocket_forge/models/game_layer.dart';
+import 'package:pocket_forge/models/game_variable.dart';
 
 enum SceneType {
   topDown,
@@ -218,6 +220,9 @@ class GameActor {
   double behaviorSpeed;
   int behaviorRange;
 
+  /// GB Studio-style local variables scoped to this Actor (reset when leaving scene).
+  List<GameVariable> localVariables;
+
   List<GameEvent> onInitEvents;
   List<GameEvent> onInteractEvents;
   List<GameEvent> onTouchEvents;
@@ -240,13 +245,15 @@ class GameActor {
     this.behavior = ActorBehavior.none,
     this.behaviorSpeed = 32,
     this.behaviorRange = 4,
+    List<GameVariable>? localVariables,
     List<GameEvent>? onInitEvents,
     List<GameEvent>? onInteractEvents,
     List<GameEvent>? onTouchEvents,
     List<GameEvent>? onHitEvents,
     List<GameEvent>? onDefeatEvents,
     List<GameEvent>? onUpdateEvents,
-  })  : onInitEvents = onInitEvents ?? [],
+  })  : localVariables = localVariables ?? GameVariable.defaultLocalSet(),
+        onInitEvents = onInitEvents ?? [],
         onInteractEvents = onInteractEvents ?? [],
         onTouchEvents = onTouchEvents ?? [],
         onHitEvents = onHitEvents ?? [],
@@ -268,6 +275,7 @@ class GameActor {
         'behavior': behavior.name,
         'behaviorSpeed': behaviorSpeed,
         'behaviorRange': behaviorRange,
+        'localVariables': localVariables.map((v) => v.toJson()).toList(),
         'onInitEvents': onInitEvents.map((e) => e.toJson()).toList(),
         'onInteractEvents': onInteractEvents.map((e) => e.toJson()).toList(),
         'onTouchEvents': onTouchEvents.map((e) => e.toJson()).toList(),
@@ -294,6 +302,11 @@ class GameActor {
         ),
         behaviorSpeed: (json['behaviorSpeed'] as num?)?.toDouble() ?? 32,
         behaviorRange: (json['behaviorRange'] as num?)?.toInt() ?? 4,
+        localVariables: json['localVariables'] != null
+            ? (json['localVariables'] as List<dynamic>)
+                .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
+                .toList()
+            : GameVariable.defaultLocalSet(),
         onInitEvents: _parseEvents(json['onInitEvents']),
         onInteractEvents: _parseEvents(json['onInteractEvents']),
         onTouchEvents: _parseEvents(json['onTouchEvents']),
@@ -317,6 +330,7 @@ class GameActor {
         behavior: behavior,
         behaviorSpeed: behaviorSpeed,
         behaviorRange: behaviorRange,
+        localVariables: localVariables.map((v) => v.clone()).toList(),
         onInitEvents: onInitEvents.map((e) => e.clone()).toList(),
         onInteractEvents: onInteractEvents.map((e) => e.clone()).toList(),
         onTouchEvents: onTouchEvents.map((e) => e.clone()).toList(),
@@ -333,6 +347,7 @@ class GameTrigger {
   int y;
   int width;
   int height;
+  List<GameVariable> localVariables;
   List<GameEvent> onEnterEvents;
 
   GameTrigger({
@@ -342,8 +357,10 @@ class GameTrigger {
     required this.y,
     this.width = 1,
     this.height = 1,
+    List<GameVariable>? localVariables,
     List<GameEvent>? onEnterEvents,
-  }) : onEnterEvents = onEnterEvents ?? [];
+  })  : localVariables = localVariables ?? GameVariable.defaultLocalSet(),
+        onEnterEvents = onEnterEvents ?? [];
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -352,6 +369,7 @@ class GameTrigger {
         'y': y,
         'width': width,
         'height': height,
+        'localVariables': localVariables.map((v) => v.toJson()).toList(),
         'onEnterEvents': onEnterEvents.map((e) => e.toJson()).toList(),
       };
 
@@ -362,6 +380,11 @@ class GameTrigger {
         y: (json['y'] as num?)?.toInt() ?? 0,
         width: (json['width'] as num?)?.toInt() ?? 1,
         height: (json['height'] as num?)?.toInt() ?? 1,
+        localVariables: json['localVariables'] != null
+            ? (json['localVariables'] as List<dynamic>)
+                .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
+                .toList()
+            : GameVariable.defaultLocalSet(),
         onEnterEvents: _parseEvents(json['onEnterEvents']),
       );
 
@@ -372,6 +395,7 @@ class GameTrigger {
         y: y,
         width: width,
         height: height,
+        localVariables: localVariables.map((v) => v.clone()).toList(),
         onEnterEvents: onEnterEvents.map((e) => e.clone()).toList(),
       );
 }
@@ -379,16 +403,20 @@ class GameTrigger {
 class GameScene {
   String id;
   String name;
+  double worldX; // Position on GB Studio-style infinite World Canvas
+  double worldY;
   int widthTiles;
   int heightTiles;
   String tilesetId;
   int backgroundColorIndex;
   String? backgroundPngBase64;
-  List<int> tiles;
+  List<int> tiles; // Legacy primary tile buffer (kept synced with primary tile layer)
   List<int> collisions;
+  List<SceneLayer> layers;
   SceneType sceneType;
   SceneMechanics mechanics;
   SceneCameraConfig camera;
+  List<GameVariable> localVariables;
   List<GameActor> actors;
   List<GameTrigger> triggers;
   List<GameEvent> onInitEvents;
@@ -398,6 +426,8 @@ class GameScene {
   GameScene({
     required this.id,
     required this.name,
+    this.worldX = 80,
+    this.worldY = 80,
     this.widthTiles = 20,
     this.heightTiles = 12,
     required this.tilesetId,
@@ -405,9 +435,11 @@ class GameScene {
     this.backgroundPngBase64,
     List<int>? tiles,
     List<int>? collisions,
+    List<SceneLayer>? layers,
     this.sceneType = SceneType.topDown,
     SceneMechanics? mechanics,
     SceneCameraConfig? camera,
+    List<GameVariable>? localVariables,
     List<GameActor>? actors,
     List<GameTrigger>? triggers,
     List<GameEvent>? onInitEvents,
@@ -415,20 +447,68 @@ class GameScene {
     List<GameEvent>? onButtonEvents,
   })  : tiles = tiles ?? List<int>.filled(widthTiles * heightTiles, 0),
         collisions = collisions ?? List<int>.filled(widthTiles * heightTiles, 0),
+        layers = layers ?? [],
         mechanics = mechanics ?? SceneMechanics.forSceneType(sceneType),
         camera = camera ?? SceneCameraConfig(),
+        localVariables = localVariables ?? GameVariable.defaultLocalSet(),
         actors = actors ?? [],
         triggers = triggers ?? [],
         onInitEvents = onInitEvents ?? [],
         onUpdateEvents = onUpdateEvents ?? [],
-        onButtonEvents = onButtonEvents ?? [];
+        onButtonEvents = onButtonEvents ?? [] {
+    ensureLayers();
+  }
 
-  int tileAt(int x, int y) {
+  /// Ensures the scene always has a valid layer stack (migrating v1 tiles & bg seamlessly).
+  void ensureLayers({String scoreVar = 'coins'}) {
+    if (layers.isEmpty) {
+      layers = SceneLayer.createDefaultStack(
+        widthTiles: widthTiles,
+        heightTiles: heightTiles,
+        groundTiles: tiles,
+        backgroundPngBase64: backgroundPngBase64,
+        scoreVar: scoreVar,
+      );
+    }
+    // Sync legacy tiles buffer with primary tile layer
+    final primary = primaryTileLayer;
+    if (primary != null && primary.tiles.length == widthTiles * heightTiles) {
+      tiles = primary.tiles;
+    }
+  }
+
+  SceneLayer? get primaryTileLayer {
+    for (final l in layers) {
+      if (l.type == SceneLayerType.tile) return l;
+    }
+    return null;
+  }
+
+  SceneLayer? findLayer(String id) {
+    for (final l in layers) {
+      if (l.id == id) return l;
+    }
+    return null;
+  }
+
+  int tileAt(int x, int y, {String? layerId}) {
+    final layer = layerId != null ? findLayer(layerId) : primaryTileLayer;
+    if (layer != null && layer.isTileBased) {
+      return layer.tileAt(x, y, widthTiles, heightTiles);
+    }
     if (x < 0 || y < 0 || x >= widthTiles || y >= heightTiles) return -1;
     return tiles[y * widthTiles + x];
   }
 
-  void setTile(int x, int y, int tileIndex) {
+  void setTile(int x, int y, int tileIndex, {String? layerId}) {
+    final layer = layerId != null ? findLayer(layerId) : primaryTileLayer;
+    if (layer != null && layer.isTileBased) {
+      layer.setTile(x, y, widthTiles, heightTiles, tileIndex);
+      if (layer == primaryTileLayer) {
+        tiles = layer.tiles;
+      }
+      return;
+    }
     if (x < 0 || y < 0 || x >= widthTiles || y >= heightTiles) return;
     tiles[y * widthTiles + x] = tileIndex;
   }
@@ -445,22 +525,31 @@ class GameScene {
     collisions[y * widthTiles + x] = value;
   }
 
-  /// Safely resizes the tilemap and collision grid while preserving existing tiles.
+  /// Safely resizes every tile/foreground layer and collision grid while preserving existing tiles.
   void resize(int newWidth, int newHeight) {
+    final oldW = widthTiles;
+    final oldH = heightTiles;
     final w = newWidth.clamp(8, 80);
     final h = newHeight.clamp(6, 80);
-    final nextTiles = List<int>.filled(w * h, 0);
-    final nextCols = List<int>.filled(w * h, 0);
-    for (int y = 0; y < h && y < heightTiles; y++) {
-      for (int x = 0; x < w && x < widthTiles; x++) {
-        nextTiles[y * w + x] = tiles[y * widthTiles + x];
-        nextCols[y * w + x] = collisions[y * widthTiles + x];
+
+    for (final l in layers) {
+      if (l.isTileBased) {
+        l.resizeTiles(oldW, oldH, w, h, fill: l == primaryTileLayer ? 0 : -1);
       }
     }
+
+    final nextCols = List<int>.filled(w * h, 0);
+    for (int y = 0; y < h && y < oldH; y++) {
+      for (int x = 0; x < w && x < oldW; x++) {
+        nextCols[y * w + x] = collisions[y * oldW + x];
+      }
+    }
+
     widthTiles = w;
     heightTiles = h;
-    tiles = nextTiles;
     collisions = nextCols;
+    tiles = primaryTileLayer?.tiles ?? List<int>.filled(w * h, 0);
+
     for (final a in actors) {
       a.x = a.x.clamp(0, w - 1);
       a.y = a.y.clamp(0, h - 1);
@@ -471,19 +560,58 @@ class GameScene {
     }
   }
 
+  /// Collects all destination sceneIds referenced by ChangeScene events in this scene
+  /// (used to draw GB Studio-style connection arrows on the World Canvas!).
+  Set<String> linkedSceneIds() {
+    final result = <String>{};
+    void scan(List<GameEvent> list) {
+      for (final ev in list) {
+        if (ev.type == GameEventType.changeScene) {
+          final target = (ev.params['sceneId'] ?? '').toString();
+          if (target.isNotEmpty && target != id) result.add(target);
+        }
+        scan(ev.thenEvents);
+        scan(ev.elseEvents);
+        for (final c in ev.choices) {
+          scan(c.events);
+        }
+      }
+    }
+
+    scan(onInitEvents);
+    scan(onUpdateEvents);
+    scan(onButtonEvents);
+    for (final a in actors) {
+      scan(a.onInitEvents);
+      scan(a.onInteractEvents);
+      scan(a.onTouchEvents);
+      scan(a.onHitEvents);
+      scan(a.onDefeatEvents);
+      scan(a.onUpdateEvents);
+    }
+    for (final t in triggers) {
+      scan(t.onEnterEvents);
+    }
+    return result;
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'worldX': worldX,
+        'worldY': worldY,
         'widthTiles': widthTiles,
         'heightTiles': heightTiles,
         'tilesetId': tilesetId,
         'backgroundColorIndex': backgroundColorIndex,
         'backgroundPngBase64': backgroundPngBase64,
-        'tiles': tiles,
+        'tiles': primaryTileLayer?.tiles ?? tiles,
         'collisions': collisions,
+        'layers': layers.map((l) => l.toJson()).toList(),
         'sceneType': sceneType.name,
         'mechanics': mechanics.toJson(),
         'camera': camera.toJson(),
+        'localVariables': localVariables.map((v) => v.toJson()).toList(),
         'actors': actors.map((a) => a.toJson()).toList(),
         'triggers': triggers.map((t) => t.toJson()).toList(),
         'onInitEvents': onInitEvents.map((e) => e.toJson()).toList(),
@@ -491,7 +619,7 @@ class GameScene {
         'onButtonEvents': onButtonEvents.map((e) => e.toJson()).toList(),
       };
 
-  factory GameScene.fromJson(Map<String, dynamic> json) {
+  factory GameScene.fromJson(Map<String, dynamic> json, {int indexFallback = 0}) {
     final w = (json['widthTiles'] as num?)?.toInt() ?? 20;
     final h = (json['heightTiles'] as num?)?.toInt() ?? 12;
     final st = SceneType.values.firstWhere(
@@ -504,9 +632,15 @@ class GameScene {
     final rawCols = (json['collisions'] as List<dynamic>? ?? [])
         .map((e) => (e as num).toInt())
         .toList();
+    final parsedLayers = (json['layers'] as List<dynamic>? ?? [])
+        .map((l) => SceneLayer.fromJson(l as Map<String, dynamic>))
+        .toList();
+
     return GameScene(
       id: json['id'] as String? ?? 'scene_0',
       name: json['name'] as String? ?? 'Scene',
+      worldX: (json['worldX'] as num?)?.toDouble() ?? (60.0 + (indexFallback % 3) * 280.0),
+      worldY: (json['worldY'] as num?)?.toDouble() ?? (60.0 + (indexFallback ~/ 3) * 220.0),
       widthTiles: w,
       heightTiles: h,
       tilesetId: json['tilesetId'] as String? ?? 'ts_main',
@@ -515,6 +649,7 @@ class GameScene {
       tiles: rawTiles.length == w * h ? rawTiles : List<int>.filled(w * h, 0),
       collisions:
           rawCols.length == w * h ? rawCols : List<int>.filled(w * h, 0),
+      layers: parsedLayers,
       sceneType: st,
       mechanics: json['mechanics'] != null
           ? SceneMechanics.fromJson(json['mechanics'] as Map<String, dynamic>)
@@ -522,6 +657,11 @@ class GameScene {
       camera: json['camera'] != null
           ? SceneCameraConfig.fromJson(json['camera'] as Map<String, dynamic>)
           : SceneCameraConfig(),
+      localVariables: json['localVariables'] != null
+          ? (json['localVariables'] as List<dynamic>)
+              .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
+              .toList()
+          : GameVariable.defaultLocalSet(),
       actors: (json['actors'] as List<dynamic>? ?? [])
           .map((a) => GameActor.fromJson(a as Map<String, dynamic>))
           .toList(),
@@ -537,6 +677,8 @@ class GameScene {
   GameScene clone() => GameScene(
         id: id,
         name: name,
+        worldX: worldX,
+        worldY: worldY,
         widthTiles: widthTiles,
         heightTiles: heightTiles,
         tilesetId: tilesetId,
@@ -544,9 +686,11 @@ class GameScene {
         backgroundPngBase64: backgroundPngBase64,
         tiles: List<int>.from(tiles),
         collisions: List<int>.from(collisions),
+        layers: layers.map((l) => l.clone()).toList(),
         sceneType: sceneType,
         mechanics: mechanics.clone(),
         camera: camera.clone(),
+        localVariables: localVariables.map((v) => v.clone()).toList(),
         actors: actors.map((a) => a.clone()).toList(),
         triggers: triggers.map((t) => t.clone()).toList(),
         onInitEvents: onInitEvents.map((e) => e.clone()).toList(),

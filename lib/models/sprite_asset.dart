@@ -54,16 +54,18 @@ class SpriteAnimation {
       );
 }
 
-/// A pixel-art Sprite asset: supports BOTH imported external PNG spritesheets
-/// (sliced into frameWidth x frameHeight grid) AND built-in editable pixel frames.
+/// A pixel-art Sprite asset: supports BOTH external PNG spritesheets (linked to project assets/ folder)
+/// AND built-in editable pixel frames.
 class SpriteAsset {
   String id;
   String name;
   int frameWidth;
   int frameHeight;
 
-  /// Base64-encoded PNG spritesheet (when imported from device).
+  /// Base64-encoded PNG spritesheet (for inline/HTML export & fast load).
   String? pngBase64;
+  /// Relative path inside project folder, e.g. 'assets/sprites/hero.png'.
+  String? assetPath;
   int imageWidth;
   int imageHeight;
 
@@ -80,6 +82,7 @@ class SpriteAsset {
     this.frameWidth = 16,
     this.frameHeight = 16,
     this.pngBase64,
+    this.assetPath,
     this.imageWidth = 0,
     this.imageHeight = 0,
     List<List<int>>? pixelFrames,
@@ -117,7 +120,6 @@ class SpriteAsset {
     if (animations.containsKey(key) && animations[key]!.frames.isNotEmpty) {
       return animations[key]!;
     }
-    // Graceful fallbacks (e.g., walk_left -> idle_left -> idle_down)
     if (key.startsWith('walk_')) {
       final dir = key.substring(5);
       final idle = animations['idle_$dir'];
@@ -142,6 +144,7 @@ class SpriteAsset {
         'frameWidth': frameWidth,
         'frameHeight': frameHeight,
         'pngBase64': pngBase64,
+        'assetPath': assetPath,
         'imageWidth': imageWidth,
         'imageHeight': imageHeight,
         'pixelFrames': pixelFrames,
@@ -154,6 +157,7 @@ class SpriteAsset {
         frameWidth: (json['frameWidth'] as num?)?.toInt() ?? 16,
         frameHeight: (json['frameHeight'] as num?)?.toInt() ?? 16,
         pngBase64: json['pngBase64'] as String?,
+        assetPath: json['assetPath'] as String?,
         imageWidth: (json['imageWidth'] as num?)?.toInt() ?? 0,
         imageHeight: (json['imageHeight'] as num?)?.toInt() ?? 0,
         pixelFrames: (json['pixelFrames'] as List<dynamic>? ?? [])
@@ -173,6 +177,7 @@ class SpriteAsset {
         frameWidth: frameWidth,
         frameHeight: frameHeight,
         pngBase64: pngBase64,
+        assetPath: assetPath,
         imageWidth: imageWidth,
         imageHeight: imageHeight,
         pixelFrames: pixelFrames.map((f) => List<int>.from(f)).toList(),
@@ -180,12 +185,13 @@ class SpriteAsset {
       );
 }
 
-/// Tileset asset supporting imported PNG tilesets or built-in pixel tiles.
+/// Tileset asset supporting imported PNG tilesets (linked to project assets/ folder) or built-in pixel tiles.
 class TilesetAsset {
   String id;
   String name;
   int tileSize;
   String? pngBase64;
+  String? assetPath;
   int imageWidth;
   int imageHeight;
   List<List<int>> pixelTiles;
@@ -196,6 +202,7 @@ class TilesetAsset {
     required this.name,
     this.tileSize = 16,
     this.pngBase64,
+    this.assetPath,
     this.imageWidth = 0,
     this.imageHeight = 0,
     List<List<int>>? pixelTiles,
@@ -229,6 +236,7 @@ class TilesetAsset {
         'name': name,
         'tileSize': tileSize,
         'pngBase64': pngBase64,
+        'assetPath': assetPath,
         'imageWidth': imageWidth,
         'imageHeight': imageHeight,
         'pixelTiles': pixelTiles,
@@ -240,6 +248,7 @@ class TilesetAsset {
         name: json['name'] as String? ?? 'Tileset',
         tileSize: (json['tileSize'] as num?)?.toInt() ?? 16,
         pngBase64: json['pngBase64'] as String?,
+        assetPath: json['assetPath'] as String?,
         imageWidth: (json['imageWidth'] as num?)?.toInt() ?? 0,
         imageHeight: (json['imageHeight'] as num?)?.toInt() ?? 0,
         pixelTiles: (json['pixelTiles'] as List<dynamic>? ?? [])
@@ -256,6 +265,7 @@ class TilesetAsset {
         name: name,
         tileSize: tileSize,
         pngBase64: pngBase64,
+        assetPath: assetPath,
         imageWidth: imageWidth,
         imageHeight: imageHeight,
         pixelTiles: pixelTiles.map((t) => List<int>.from(t)).toList(),
@@ -268,8 +278,9 @@ class AudioAsset {
   String id;
   String name;
   String kind; // 'sfx' or 'bgm'
-  String? builtinPreset; // jump, coin, talk, hit, shoot, door, win, select
+  String? builtinPreset;
   String? fileBase64;
+  String? assetPath;
   String? mimeType;
 
   AudioAsset({
@@ -278,6 +289,7 @@ class AudioAsset {
     this.kind = 'sfx',
     this.builtinPreset,
     this.fileBase64,
+    this.assetPath,
     this.mimeType,
   });
 
@@ -289,6 +301,7 @@ class AudioAsset {
         'kind': kind,
         'builtinPreset': builtinPreset,
         'fileBase64': fileBase64,
+        'assetPath': assetPath,
         'mimeType': mimeType,
       };
 
@@ -298,6 +311,7 @@ class AudioAsset {
         kind: json['kind'] as String? ?? 'sfx',
         builtinPreset: json['builtinPreset'] as String?,
         fileBase64: json['fileBase64'] as String?,
+        assetPath: json['assetPath'] as String?,
         mimeType: json['mimeType'] as String?,
       );
 
@@ -307,6 +321,82 @@ class AudioAsset {
         kind: kind,
         builtinPreset: builtinPreset,
         fileBase64: fileBase64,
+        assetPath: assetPath,
         mimeType: mimeType,
+      );
+}
+
+/// Font asset supporting bundled universal Unicode fonts AND custom imported TTF/OTF fonts.
+class FontAsset {
+  String id;
+  String name;
+  String familyName;
+  bool isBuiltin;
+  String? assetPath; // e.g. 'assets/fonts/my_pixel.ttf'
+  String? fileBase64;
+  String format; // 'ttf' or 'otf'
+
+  FontAsset({
+    required this.id,
+    required this.name,
+    required this.familyName,
+    this.isBuiltin = false,
+    this.assetPath,
+    this.fileBase64,
+    this.format = 'ttf',
+  });
+
+  static List<FontAsset> builtinDefaults() => [
+        FontAsset(
+          id: 'font_unifont',
+          name: 'Unifont (Universal Unicode 65k+ ★♥)',
+          familyName: 'PocketForgeUnifont',
+          isBuiltin: true,
+          format: 'otf',
+        ),
+        FontAsset(
+          id: 'font_sans',
+          name: 'DejaVu Sans (Multi-Language)',
+          familyName: 'PocketForgeSans',
+          isBuiltin: true,
+          format: 'ttf',
+        ),
+        FontAsset(
+          id: 'font_mono',
+          name: 'DejaVu Sans Mono (Retro Mono)',
+          familyName: 'PocketForgeMono',
+          isBuiltin: true,
+          format: 'ttf',
+        ),
+      ];
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'familyName': familyName,
+        'isBuiltin': isBuiltin,
+        'assetPath': assetPath,
+        'fileBase64': fileBase64,
+        'format': format,
+      };
+
+  factory FontAsset.fromJson(Map<String, dynamic> json) => FontAsset(
+        id: json['id'] as String? ?? 'font_unifont',
+        name: json['name'] as String? ?? 'Font',
+        familyName: json['familyName'] as String? ?? 'PocketForgeUnifont',
+        isBuiltin: json['isBuiltin'] as bool? ?? false,
+        assetPath: json['assetPath'] as String?,
+        fileBase64: json['fileBase64'] as String?,
+        format: json['format'] as String? ?? 'ttf',
+      );
+
+  FontAsset clone() => FontAsset(
+        id: id,
+        name: name,
+        familyName: familyName,
+        isBuiltin: isBuiltin,
+        assetPath: assetPath,
+        fileBase64: fileBase64,
+        format: format,
       );
 }

@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:pocket_forge/engine/pixel_image_cache.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
+import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/models/palette.dart';
@@ -12,17 +13,20 @@ import 'package:pocket_forge/ui/widgets/sprite_preview.dart';
 
 enum SceneEditTool { tile, collision, actor, trigger, camera, erase }
 
-/// Mobile-first Scene, Tilemap, Collision, Actor, Trigger, and Camera Editor.
+/// Mobile-first Scene, Multi-Layer Tilemap, Parallax BG, UI/HUD Layer,
+/// Collision, Actor, Trigger, and Camera Editor.
 class SceneEditorTab extends StatefulWidget {
   final EditorController controller;
   final AppStrings strings;
   final VoidCallback onJumpToEvents;
+  final SceneEditTool initialTool;
 
   const SceneEditorTab({
     super.key,
     required this.controller,
     required this.strings,
     required this.onJumpToEvents,
+    this.initialTool = SceneEditTool.tile,
   });
 
   @override
@@ -30,12 +34,26 @@ class SceneEditorTab extends StatefulWidget {
 }
 
 class _SceneEditorTabState extends State<SceneEditorTab> {
-  SceneEditTool _tool = SceneEditTool.tile;
+  late SceneEditTool _tool;
   int _selectedTile = 0;
   int _selectedCollision = CollisionType.solid;
-  double _editorScale = 2.0; // Zoom level inside the editor canvas
+  double _editorScale = 2.0;
   bool _panMode = false;
   bool _snapshotTakenForDrag = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tool = widget.initialTool;
+  }
+
+  @override
+  void didUpdateWidget(covariant SceneEditorTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTool != widget.initialTool) {
+      _tool = widget.initialTool;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +63,7 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     if (proj == null || scene == null) return const SizedBox.shrink();
 
     final tileset = proj.findTileset(scene.tilesetId);
+    final activeLayer = widget.controller.currentLayer;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -56,13 +75,13 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
               Expanded(
                 child: Column(
                   children: [
-                    _buildSceneHeader(context, proj, scene, s),
+                    _buildSceneHeader(context, proj, scene, activeLayer, s),
                     Expanded(child: _buildMapCanvas(context, proj, scene, tileset)),
                   ],
                 ),
               ),
               SizedBox(
-                width: 260,
+                width: 265,
                 child: Container(
                   decoration: const BoxDecoration(
                     color: Color(0xFF161A2D),
@@ -89,11 +108,11 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
         // Portrait layout
         return Column(
           children: [
-            _buildSceneHeader(context, proj, scene, s),
+            _buildSceneHeader(context, proj, scene, activeLayer, s),
             _buildToolSelector(s),
             Expanded(child: _buildMapCanvas(context, proj, scene, tileset)),
             Container(
-              constraints: const BoxConstraints(maxHeight: 150),
+              constraints: const BoxConstraints(maxHeight: 155),
               decoration: const BoxDecoration(
                 color: Color(0xFF161A2D),
                 border: Border(top: BorderSide(color: Color(0xFF2B3352))),
@@ -113,6 +132,7 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     BuildContext context,
     GameProject proj,
     GameScene scene,
+    SceneLayer? activeLayer,
     AppStrings s,
   ) {
     return Container(
@@ -120,58 +140,107 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
       color: const Color(0xFF171B2E),
       child: Row(
         children: [
+          // Per-Scene Genre quick-switcher chip
+          PopupMenuButton<SceneType>(
+            tooltip: s.t('scene_type'),
+            color: const Color(0xFF1E243D),
+            onSelected: (next) {
+              widget.controller.pushUndoSnapshot();
+              scene.sceneType = next;
+              scene.mechanics = SceneMechanics.forSceneType(
+                next,
+                projectileSpriteId: scene.mechanics.projectileSpriteId,
+              );
+              widget.controller.markDirty();
+            },
+            itemBuilder: (_) => SceneType.values
+                .map((st) => PopupMenuItem(
+                      value: st,
+                      child: Text(s.t('type_${st.name}'),
+                          style: const TextStyle(fontSize: 12)),
+                    ))
+                .toList(),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF232944),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFF2CE8F5)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    scene.sceneType.name,
+                    style: const TextStyle(
+                        color: Color(0xFF2CE8F5),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  const Icon(Icons.arrow_drop_down,
+                      size: 15, color: Color(0xFF2CE8F5)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          // Active Layer selector button (opens Layer Manager modal!)
           Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: scene.id,
-                isExpanded: true,
-                dropdownColor: const Color(0xFF1E243D),
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                items: proj.scenes
-                    .map((sc) => DropdownMenuItem(
-                          value: sc.id,
-                          child: Text(
-                            '${sc.name} (${sc.widthTiles}×${sc.heightTiles})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ))
-                    .toList(),
-                onChanged: (id) {
-                  if (id != null) widget.controller.selectScene(id);
-                },
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => _showLayersModal(context, proj, scene, s),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF111526),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFF343D5E)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.layers, size: 15, color: Color(0xFFFEE761)),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        activeLayer?.name ?? s.t('layers'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: Colors.white),
+                      ),
+                    ),
+                    Text(
+                      '(${scene.layers.length})',
+                      style: const TextStyle(fontSize: 10, color: Colors.white54),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.add_box_outlined, size: 20),
-            tooltip: s.t('add_scene'),
-            onPressed: () => _addNewScene(proj),
-          ),
-          IconButton(
             icon: Icon(
               _panMode ? Icons.pan_tool : Icons.brush,
-              size: 20,
+              size: 19,
               color: _panMode ? const Color(0xFFFEE761) : const Color(0xFF2CE8F5),
             ),
             tooltip: _panMode ? 'Pan/Zoom Map' : 'Paint/Place',
             onPressed: () => setState(() => _panMode = !_panMode),
           ),
           IconButton(
-            icon: const Icon(Icons.zoom_out, size: 18),
+            icon: const Icon(Icons.zoom_out, size: 17),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
             onPressed: () =>
                 setState(() => _editorScale = (_editorScale - 0.5).clamp(1.0, 4.0)),
           ),
           IconButton(
-            icon: const Icon(Icons.zoom_in, size: 18),
+            icon: const Icon(Icons.zoom_in, size: 17),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
             onPressed: () =>
                 setState(() => _editorScale = (_editorScale + 0.5).clamp(1.0, 4.0)),
           ),
           IconButton(
-            icon: const Icon(Icons.tune, size: 20, color: Color(0xFFFEAE34)),
+            icon: const Icon(Icons.tune, size: 19, color: Color(0xFFFEAE34)),
             tooltip: s.t('scene_settings'),
             onPressed: () => _showSceneSettingsModal(context, proj, scene, s),
           ),
@@ -293,14 +362,19 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
       return;
     }
 
+    final activeLayer = widget.controller.currentLayer;
+    final paintLayerId = (activeLayer != null && activeLayer.isTileBased)
+        ? activeLayer.id
+        : scene.primaryTileLayer?.id;
+
     switch (_tool) {
       case SceneEditTool.tile:
-        if (scene.tileAt(tx, ty) != _selectedTile) {
+        if (scene.tileAt(tx, ty, layerId: paintLayerId) != _selectedTile) {
           if (!_snapshotTakenForDrag) {
             widget.controller.pushUndoSnapshot();
             _snapshotTakenForDrag = true;
           }
-          scene.setTile(tx, ty, _selectedTile);
+          scene.setTile(tx, ty, _selectedTile, layerId: paintLayerId);
           widget.controller.markDirty();
         }
         break;
@@ -377,7 +451,7 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
           widget.controller.pushUndoSnapshot();
           _snapshotTakenForDrag = true;
         }
-        scene.setTile(tx, ty, -1);
+        scene.setTile(tx, ty, -1, layerId: paintLayerId);
         scene.setCollision(tx, ty, CollisionType.none);
         scene.actors.removeWhere((a) => a.x == tx && a.y == ty);
         scene.triggers.removeWhere((t) => t.x == tx && t.y == ty);
@@ -494,13 +568,14 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   '${s.t('camera_zoom')}: ${scene.camera.zoom.toStringAsFixed(2)}x',
                   style: const TextStyle(fontSize: 12, color: Color(0xFFFEE761)),
                 ),
-                const Spacer(),
                 ChoiceChip(
                   label: Text(s.t('cam_followPlayer'),
                       style: const TextStyle(fontSize: 11)),
@@ -510,7 +585,6 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                     widget.controller.markDirty();
                   },
                 ),
-                const SizedBox(width: 4),
                 ChoiceChip(
                   label: Text(s.t('cam_fixedPoint'),
                       style: const TextStyle(fontSize: 11)),
@@ -537,27 +611,314 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
 
       case SceneEditTool.erase:
         return const Text(
-          'Chạm hoặc kéo trên bản đồ để xóa Tile, Va chạm, Actor hoặc Trigger.',
+          'Chạm hoặc kéo trên bản đồ để xóa Tile trên Layer đang chọn, Va chạm, Actor hoặc Trigger.',
           style: TextStyle(color: Colors.white70, fontSize: 12),
         );
     }
   }
 
-  void _addNewScene(GameProject proj) {
-    widget.controller.pushUndoSnapshot();
-    final idx = proj.scenes.length + 1;
-    final newScene = GameScene(
-      id: 'scene_${DateTime.now().millisecondsSinceEpoch}',
-      name: 'Scene $idx',
-      widthTiles: 20,
-      heightTiles: 12,
-      tilesetId: proj.tilesets.isNotEmpty ? proj.tilesets.first.id : 'ts_main',
-      backgroundColorIndex: 1,
-      sceneType: SceneType.topDown,
+  /// Full Layer Manager Modal: Parallax BG, Tile layers, Entities, Foreground, UI/HUD Widgets!
+  Future<void> _showLayersModal(
+    BuildContext context,
+    GameProject proj,
+    GameScene scene,
+    AppStrings s,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF171B2E),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.78,
+        maxChildSize: 0.94,
+        builder: (_, scroll) => StatefulBuilder(
+          builder: (ctx, setM) => ListView(
+            controller: scroll,
+            padding: const EdgeInsets.all(14),
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.layers, color: Color(0xFFFEE761)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(s.t('layers'),
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
+                  ),
+                  PopupMenuButton<SceneLayerType>(
+                    color: const Color(0xFF1E243D),
+                    onSelected: (type) {
+                      widget.controller.pushUndoSnapshot();
+                      final len = scene.widthTiles * scene.heightTiles;
+                      final nl = SceneLayer(
+                        id: 'layer_${DateTime.now().millisecondsSinceEpoch}',
+                        name: '${s.t('layer_${type.name}')} ${scene.layers.length + 1}',
+                        type: type,
+                        parallaxX: type == SceneLayerType.parallaxBg
+                            ? 0.35
+                            : (type == SceneLayerType.ui ? 0.0 : 1.0),
+                        parallaxY: type == SceneLayerType.parallaxBg
+                            ? 0.35
+                            : (type == SceneLayerType.ui ? 0.0 : 1.0),
+                        repeatX: type == SceneLayerType.parallaxBg,
+                        tiles: (type == SceneLayerType.tile ||
+                                type == SceneLayerType.foreground)
+                            ? List<int>.filled(len, -1)
+                            : [],
+                      );
+                      setM(() => scene.layers.add(nl));
+                      widget.controller.selectLayer(nl.id);
+                      widget.controller.markDirty();
+                    },
+                    itemBuilder: (_) => SceneLayerType.values
+                        .map((t) => PopupMenuItem(
+                              value: t,
+                              child: Text(s.t('layer_${t.name}')),
+                            ))
+                        .toList(),
+                    child: Chip(
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: Text(s.t('add_layer'), style: const TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (int i = 0; i < scene.layers.length; i++)
+                _buildLayerCard(ctx, proj, scene, i, s, setM),
+            ],
+          ),
+        ),
+      ),
     );
-    proj.scenes.add(newScene);
-    widget.controller.selectScene(newScene.id);
-    widget.controller.markDirty();
+  }
+
+  Widget _buildLayerCard(
+    BuildContext ctx,
+    GameProject proj,
+    GameScene scene,
+    int index,
+    AppStrings s,
+    StateSetter setM,
+  ) {
+    final l = scene.layers[index];
+    final isSelected = widget.controller.currentLayer?.id == l.id;
+
+    return Card(
+      color: isSelected ? const Color(0xFF232C4D) : const Color(0xFF1C2138),
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: isSelected ? const Color(0xFF2CE8F5) : const Color(0xFF2E3656),
+          width: isSelected ? 1.8 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: Icon(
+                    l.visible ? Icons.visibility : Icons.visibility_off,
+                    size: 18,
+                    color: l.visible ? const Color(0xFF63C74D) : Colors.white38,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  onPressed: () {
+                    setM(() => l.visible = !l.visible);
+                    widget.controller.markDirty();
+                  },
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      widget.controller.selectLayer(l.id);
+                      setM(() {});
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text(
+                          '${s.t('layer_${l.type.name}')} • Parallax ${l.parallaxX.toStringAsFixed(1)}x',
+                          style: const TextStyle(fontSize: 11, color: Colors.white60),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (index > 0)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_upward, size: 16),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    onPressed: () {
+                      setM(() {
+                        final item = scene.layers.removeAt(index);
+                        scene.layers.insert(index - 1, item);
+                      });
+                      widget.controller.markDirty();
+                    },
+                  ),
+                if (index < scene.layers.length - 1)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_downward, size: 16),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    onPressed: () {
+                      setM(() {
+                        final item = scene.layers.removeAt(index);
+                        scene.layers.insert(index + 1, item);
+                      });
+                      widget.controller.markDirty();
+                    },
+                  ),
+                if (l.type != SceneLayerType.entities && scene.layers.length > 2)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline,
+                        size: 17, color: Colors.redAccent),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    onPressed: () {
+                      setM(() => scene.layers.removeAt(index));
+                      widget.controller.markDirty();
+                    },
+                  ),
+              ],
+            ),
+
+            // Parallax BG controls
+            if (l.type == SceneLayerType.parallaxBg ||
+                l.type == SceneLayerType.foreground) ...[
+              const SizedBox(height: 6),
+              Text('${s.t('parallax_x')}: ${l.parallaxX.toStringAsFixed(2)}x',
+                  style: const TextStyle(fontSize: 11)),
+              Slider(
+                value: l.parallaxX.clamp(0.0, 2.0),
+                min: 0.0,
+                max: 2.0,
+                divisions: 20,
+                onChanged: (v) {
+                  setM(() {
+                    l.parallaxX = double.parse(v.toStringAsFixed(2));
+                    l.parallaxY = l.parallaxX;
+                  });
+                  widget.controller.markDirty();
+                },
+              ),
+            ],
+            if (l.type == SceneLayerType.parallaxBg) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked =
+                            await FilePicker.pickFile(type: FileType.image);
+                        if (picked == null) return;
+                        final bytes = await picked.readAsBytes();
+                        final rel = await widget.controller.storage
+                            .saveAssetFileToProject(
+                          proj,
+                          'backgrounds',
+                          picked.name,
+                          bytes,
+                        );
+                        l.pngBase64 = base64Encode(bytes);
+                        l.assetPath = rel;
+                        await widget.controller.refreshLayerImage(scene, l);
+                        setM(() {});
+                      },
+                      icon: const Icon(Icons.image, size: 16),
+                      label: Text(s.t('import_bg'),
+                          style: const TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text(s.t('repeat_x'), style: const TextStyle(fontSize: 11)),
+                    selected: l.repeatX,
+                    onSelected: (v) {
+                      setM(() => l.repeatX = v);
+                      widget.controller.markDirty();
+                    },
+                  ),
+                ],
+              ),
+            ],
+
+            // UI / HUD Layer Widgets Editor!
+            if (l.type == SceneLayerType.ui) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(s.t('ui_widgets'),
+                        style: const TextStyle(
+                            fontSize: 12, color: Color(0xFF2CE8F5))),
+                  ),
+                  PopupMenuButton<UiWidgetKind>(
+                    color: const Color(0xFF1E243D),
+                    onSelected: (kind) {
+                      setM(() {
+                        l.uiWidgets.add(UiHudWidget(
+                          id: 'ui_${DateTime.now().microsecondsSinceEpoch}',
+                          kind: kind,
+                          label: kind == UiWidgetKind.label ? 'TEXT' : '★',
+                          varName: proj.variables.isNotEmpty
+                              ? proj.variables.first.name
+                              : 'coins',
+                          anchor: kind == UiWidgetKind.hpBar
+                              ? UiAnchor.topLeft
+                              : UiAnchor.topRight,
+                          x: 6,
+                          y: 4,
+                        ));
+                      });
+                      widget.controller.markDirty();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: UiWidgetKind.hpBar, child: Text('HP Bar (Thanh Máu)')),
+                      PopupMenuItem(value: UiWidgetKind.variableText, child: Text('Variable Counter (Biến/Điểm)')),
+                      PopupMenuItem(value: UiWidgetKind.label, child: Text('Text Label (Nhãn chữ)')),
+                      PopupMenuItem(value: UiWidgetKind.icon, child: Text('Sprite Icon')),
+                    ],
+                    child: Text(
+                      s.t('add_ui_widget'),
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF2CE8F5)),
+                    ),
+                  ),
+                ],
+              ),
+              for (final w in l.uiWidgets)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${w.kind.name}: "${w.label}" (${w.anchor.name})'),
+                  subtitle: w.kind == UiWidgetKind.variableText
+                      ? Text('Var: ${w.varScope}:${w.varName}')
+                      : null,
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close, size: 16, color: Colors.redAccent),
+                    onPressed: () {
+                      setM(() => l.uiWidgets.remove(w));
+                      widget.controller.markDirty();
+                    },
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showActorInspector(
@@ -586,10 +947,11 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
               children: [
                 Row(
                   children: [
-                    Text(s.t('actor_inspector'),
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
-                    const Spacer(),
+                    Expanded(
+                      child: Text(s.t('actor_inspector'),
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
                     FilledButton.icon(
                       onPressed: () {
                         Navigator.of(ctx).pop();
@@ -612,13 +974,15 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: proj.sprites.any((sp) => sp.id == actor.spriteId)
                       ? actor.spriteId
                       : proj.sprites.first.id,
                   decoration: InputDecoration(labelText: s.t('sprite')),
                   items: proj.sprites
-                      .map((sp) =>
-                          DropdownMenuItem(value: sp.id, child: Text(sp.name)))
+                      .map((sp) => DropdownMenuItem(
+                          value: sp.id,
+                          child: Text(sp.name, overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) {
@@ -629,12 +993,14 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<ActorBehavior>(
+                  isExpanded: true,
                   initialValue: actor.behavior,
                   decoration: InputDecoration(labelText: s.t('behavior')),
                   items: ActorBehavior.values
                       .map((b) => DropdownMenuItem(
                             value: b,
-                            child: Text(s.t('beh_${b.name}')),
+                            child: Text(s.t('beh_${b.name}'),
+                                overflow: TextOverflow.ellipsis),
                           ))
                       .toList(),
                   onChanged: (v) {
@@ -777,10 +1143,11 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
             children: [
               Row(
                 children: [
-                  Text(s.t('trigger_inspector'),
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(s.t('trigger_inspector'),
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
+                  ),
                   FilledButton.icon(
                     onPressed: () {
                       Navigator.of(ctx).pop();
@@ -1032,40 +1399,6 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                   widget.controller.markDirty();
                 },
               ),
-              const Divider(height: 24),
-              Text(s.t('bg_image'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked =
-                            await FilePicker.pickFile(type: FileType.image);
-                        if (picked == null) return;
-                        final bytes = await picked.readAsBytes();
-                        scene.backgroundPngBase64 = base64Encode(bytes);
-                        await widget.controller.refreshSceneBackground(scene);
-                        setModalState(() {});
-                      },
-                      icon: const Icon(Icons.image),
-                      label: Text(s.t('import_bg')),
-                    ),
-                  ),
-                  if (scene.backgroundPngBase64 != null) ...[
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.redAccent),
-                      onPressed: () async {
-                        scene.backgroundPngBase64 = null;
-                        await widget.controller.refreshSceneBackground(scene);
-                        setModalState(() {});
-                      },
-                    ),
-                  ],
-                ],
-              ),
             ],
           ),
         ),
@@ -1107,32 +1440,43 @@ class _SceneEditorPainter extends CustomPainter {
       ..filterQuality = FilterQuality.none
       ..isAntiAlias = false;
 
-    final bgImg = cache.backgroundImage(scene.id);
-    if (bgImg != null) {
-      canvas.drawImageRect(
-        bgImg,
-        Rect.fromLTWH(0, 0, bgImg.width.toDouble(), bgImg.height.toDouble()),
-        Offset.zero & size,
-        pixelPaint,
-      );
-    }
-
-    // Draw Tiles
     final tsImg = tileset != null ? cache.tilesetImage(tileset!.id) : null;
-    if (tileset != null && tsImg != null) {
-      final cols = tileset!.columns;
-      final srcSz = tileset!.tileSize.toDouble();
-      for (int y = 0; y < scene.heightTiles; y++) {
-        for (int x = 0; x < scene.widthTiles; x++) {
-          final ti = scene.tileAt(x, y);
-          if (ti < 0) continue;
+
+    // Render all visible Scene Layers in exact draw order
+    for (final l in scene.layers) {
+      if (!l.visible) continue;
+      final lp = Paint()
+        ..filterQuality = FilterQuality.none
+        ..isAntiAlias = false
+        ..color = Colors.white.withValues(alpha: l.opacity);
+
+      if (l.type == SceneLayerType.parallaxBg) {
+        final img = cache.layerImage(scene.id, l.id) ?? cache.backgroundImage(scene.id);
+        if (img != null) {
           canvas.drawImageRect(
-            tsImg,
-            Rect.fromLTWH((ti % cols) * srcSz, (ti ~/ cols) * srcSz, srcSz, srcSz),
-            Rect.fromLTWH(x * cellSize, y * cellSize, cellSize, cellSize),
-            pixelPaint,
+            img,
+            Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+            Offset.zero & size,
+            lp,
           );
         }
+      } else if (l.isTileBased && tileset != null && tsImg != null) {
+        final cols = tileset!.columns;
+        final srcSz = tileset!.tileSize.toDouble();
+        for (int y = 0; y < scene.heightTiles; y++) {
+          for (int x = 0; x < scene.widthTiles; x++) {
+            final ti = l.tileAt(x, y, scene.widthTiles, scene.heightTiles);
+            if (ti < 0) continue;
+            canvas.drawImageRect(
+              tsImg,
+              Rect.fromLTWH((ti % cols) * srcSz, (ti ~/ cols) * srcSz, srcSz, srcSz),
+              Rect.fromLTWH(x * cellSize, y * cellSize, cellSize, cellSize),
+              lp,
+            );
+          }
+        }
+      } else if (l.type == SceneLayerType.entities) {
+        _paintEntities(canvas, pixelPaint);
       }
     }
 
@@ -1179,70 +1523,13 @@ class _SceneEditorPainter extends CustomPainter {
         t.height * cellSize,
       );
       final selected = t.id == selectedTriggerId;
-      canvas.drawRect(
-        rect,
-        Paint()..color = const Color(0x55FEAE34),
-      );
+      canvas.drawRect(rect, Paint()..color = const Color(0x55FEAE34));
       canvas.drawRect(
         rect,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = selected ? 2.5 : 1.5
           ..color = selected ? Colors.white : const Color(0xFFFEE761),
-      );
-    }
-
-    // Player Start marker if this is start scene
-    if (project.startSceneId == scene.id) {
-      final pRect = Rect.fromLTWH(
-        project.playerStartX * cellSize,
-        project.playerStartY * cellSize,
-        cellSize,
-        cellSize,
-      );
-      final heroSpr = project.findSprite(project.playerSpriteId);
-      final heroImg = heroSpr != null ? cache.spriteImage(heroSpr.id) : null;
-      if (heroSpr != null && heroImg != null) {
-        canvas.drawImageRect(
-          heroImg,
-          Rect.fromLTWH(
-              0, 0, heroSpr.frameWidth.toDouble(), heroSpr.frameHeight.toDouble()),
-          pRect,
-          pixelPaint,
-        );
-      }
-      canvas.drawRect(
-        pRect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0xFF63C74D),
-      );
-    }
-
-    // Actors
-    for (final a in scene.actors) {
-      final rect =
-          Rect.fromLTWH(a.x * cellSize, a.y * cellSize, cellSize, cellSize);
-      final spr = project.findSprite(a.spriteId);
-      final img = spr != null ? cache.spriteImage(spr.id) : null;
-      if (spr != null && img != null) {
-        canvas.drawImageRect(
-          img,
-          Rect.fromLTWH(0, 0, spr.frameWidth.toDouble(), spr.frameHeight.toDouble()),
-          rect,
-          pixelPaint,
-        );
-      }
-      final selected = a.id == selectedActorId;
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = selected ? 2.5 : 1.2
-          ..color = selected
-              ? const Color(0xFF2CE8F5)
-              : (a.isEnemy ? const Color(0xFFFF0044) : Colors.white70),
       );
     }
 
@@ -1275,6 +1562,60 @@ class _SceneEditorPainter extends CustomPainter {
         Offset(cx, cy),
         5,
         Paint()..color = const Color(0xFFFEE761),
+      );
+    }
+  }
+
+  void _paintEntities(Canvas canvas, Paint pixelPaint) {
+    if (project.startSceneId == scene.id) {
+      final pRect = Rect.fromLTWH(
+        project.playerStartX * cellSize,
+        project.playerStartY * cellSize,
+        cellSize,
+        cellSize,
+      );
+      final heroSpr = project.findSprite(project.playerSpriteId);
+      final heroImg = heroSpr != null ? cache.spriteImage(heroSpr.id) : null;
+      if (heroSpr != null && heroImg != null) {
+        canvas.drawImageRect(
+          heroImg,
+          Rect.fromLTWH(
+              0, 0, heroSpr.frameWidth.toDouble(), heroSpr.frameHeight.toDouble()),
+          pRect,
+          pixelPaint,
+        );
+      }
+      canvas.drawRect(
+        pRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xFF63C74D),
+      );
+    }
+
+    for (final a in scene.actors) {
+      final rect =
+          Rect.fromLTWH(a.x * cellSize, a.y * cellSize, cellSize, cellSize);
+      final spr = project.findSprite(a.spriteId);
+      final img = spr != null ? cache.spriteImage(spr.id) : null;
+      if (spr != null && img != null) {
+        canvas.drawImageRect(
+          img,
+          Rect.fromLTWH(0, 0, spr.frameWidth.toDouble(), spr.frameHeight.toDouble()),
+          rect,
+          pixelPaint,
+        );
+      }
+      final selected = a.id == selectedActorId;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = selected ? 2.5 : 1.2
+          ..color = selected
+              ? const Color(0xFF2CE8F5)
+              : (a.isEnemy ? const Color(0xFFFF0044) : Colors.white70),
       );
     }
   }

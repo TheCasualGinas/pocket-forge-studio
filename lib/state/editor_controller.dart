@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:pocket_forge/engine/pixel_image_cache.dart';
+import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
+import 'package:pocket_forge/services/font_service.dart';
 import 'package:pocket_forge/services/project_storage.dart';
 
-/// Holds active editing state, current project, selected scene/entity, undo history, and image cache.
+/// Holds active editing state, project list, active scene/layer/entity selection, undo stack, and asset caches.
 class EditorController extends ChangeNotifier {
   final ProjectStorage storage;
   final PixelImageCache imageCache = PixelImageCache();
@@ -14,6 +16,7 @@ class EditorController extends ChangeNotifier {
   List<GameProject> projects = [];
   GameProject? _project;
   String? _selectedSceneId;
+  String? _selectedLayerId;
   String? _selectedActorId;
   String? _selectedTriggerId;
   final List<String> _undoStack = [];
@@ -38,6 +41,18 @@ class EditorController extends ChangeNotifier {
     return p.scenes.first;
   }
 
+  SceneLayer? get currentLayer {
+    final sc = currentScene;
+    if (sc == null || sc.layers.isEmpty) return null;
+    if (_selectedLayerId != null) {
+      final found = sc.findLayer(_selectedLayerId!);
+      if (found != null) return found;
+    }
+    final fallback = sc.primaryTileLayer ?? sc.layers.first;
+    _selectedLayerId = fallback.id;
+    return fallback;
+  }
+
   String? get selectedActorId => _selectedActorId;
   String? get selectedTriggerId => _selectedTriggerId;
   bool get canUndo => _undoStack.isNotEmpty;
@@ -46,23 +61,44 @@ class EditorController extends ChangeNotifier {
     isLoading = true;
     notifyListeners();
     projects = await storage.loadAllProjects();
-    if (projects.isNotEmpty) {
+    if (projects.isNotEmpty && _project == null) {
       await openProject(projects.first);
     }
     isLoading = false;
     notifyListeners();
   }
 
+  Future<void> reloadProjectList() async {
+    projects = await storage.loadAllProjects();
+    notifyListeners();
+  }
+
   Future<void> openProject(GameProject proj) async {
     _project = proj;
     _selectedSceneId = proj.startSceneId;
+    _selectedLayerId = null;
     _selectedActorId = null;
     _selectedTriggerId = null;
     _undoStack.clear();
+
+    await storage.syncFolderAssets(proj, decodeImages: enableImageCache);
     if (enableImageCache) {
+      await FontService.loadProjectFonts(proj);
       await imageCache.rebuildForProject(proj);
     }
     notifyListeners();
+  }
+
+  Future<int> syncCurrentProjectFolder() async {
+    final p = _project;
+    if (p == null) return 0;
+    final count = await storage.syncFolderAssets(p, decodeImages: enableImageCache);
+    if (enableImageCache) {
+      await FontService.loadProjectFonts(p);
+      await imageCache.rebuildForProject(p);
+    }
+    notifyListeners();
+    return count;
   }
 
   Future<void> createAndOpenProject(GameProject proj) async {
@@ -72,7 +108,10 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> deleteProject(String projectId) async {
-    await storage.deleteProject(projectId);
+    final matches = projects.where((p) => p.id == projectId).toList();
+    if (matches.isNotEmpty) {
+      await storage.deleteProject(matches.first);
+    }
     projects.removeWhere((p) => p.id == projectId);
     if (_project?.id == projectId) {
       if (projects.isEmpty) {
@@ -96,18 +135,27 @@ class EditorController extends ChangeNotifier {
   Future<void> undo() async {
     if (_undoStack.isEmpty) return;
     final raw = _undoStack.removeLast();
-    final restored = GameProject.fromJsonString(raw);
+    final prevFolder = _project?.folderPath;
+    final restored = GameProject.fromJsonString(raw)..folderPath = prevFolder;
     _project = restored;
     final idx = projects.indexWhere((p) => p.id == restored.id);
     if (idx >= 0) projects[idx] = restored;
-    await imageCache.rebuildForProject(restored);
+    if (enableImageCache) {
+      await imageCache.rebuildForProject(restored);
+    }
     notifyListeners();
   }
 
   void selectScene(String sceneId) {
     _selectedSceneId = sceneId;
+    _selectedLayerId = null;
     _selectedActorId = null;
     _selectedTriggerId = null;
+    notifyListeners();
+  }
+
+  void selectLayer(String? layerId) {
+    _selectedLayerId = layerId;
     notifyListeners();
   }
 
@@ -143,19 +191,32 @@ class EditorController extends ChangeNotifier {
   Future<void> refreshSpriteCache(SpriteAsset sprite) async {
     final p = _project;
     if (p == null) return;
-    await imageCache.refreshSprite(sprite, p.palette);
+    if (enableImageCache) {
+      await imageCache.refreshSprite(sprite, p.palette);
+    }
     markDirty();
   }
 
   Future<void> refreshTilesetCache(TilesetAsset tileset) async {
     final p = _project;
     if (p == null) return;
-    await imageCache.refreshTileset(tileset, p.palette);
+    if (enableImageCache) {
+      await imageCache.refreshTileset(tileset, p.palette);
+    }
     markDirty();
   }
 
   Future<void> refreshSceneBackground(GameScene scene) async {
-    await imageCache.refreshBackground(scene.id, scene.backgroundPngBase64);
+    if (enableImageCache) {
+      await imageCache.refreshBackground(scene.id, scene.backgroundPngBase64);
+    }
+    markDirty();
+  }
+
+  Future<void> refreshLayerImage(GameScene scene, SceneLayer layer) async {
+    if (enableImageCache) {
+      await imageCache.refreshLayerImage(scene.id, layer.id, layer.pngBase64);
+    }
     markDirty();
   }
 

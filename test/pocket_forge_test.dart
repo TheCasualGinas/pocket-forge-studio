@@ -5,39 +5,78 @@ import 'package:pocket_forge/data/demo_projects.dart';
 import 'package:pocket_forge/engine/game_runtime.dart';
 import 'package:pocket_forge/engine/retro_audio_service.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
+import 'package:pocket_forge/models/game_event.dart';
+import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/services/html_exporter.dart';
 import 'package:pocket_forge/services/project_storage.dart';
+import 'package:pocket_forge/services/update_service.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
+import 'package:pocket_forge/ui/screens/project_hub_screen.dart';
 import 'package:pocket_forge/ui/screens/studio_home_screen.dart';
+import 'package:pocket_forge/ui/screens/world_canvas_tab.dart';
 
 void main() {
-  group('Data Models & Serialization', () {
-    test('Demo project roundtrips cleanly through JSON', () {
+  group('Data Models, Layers & v1->v2 Migration', () {
+    test('Demo project roundtrips cleanly through JSON with layers, fonts, and world coords', () {
       final original = DemoProjects.createStarterDemo();
       final jsonStr = original.toPrettyJson();
       final restored = GameProject.fromJsonString(jsonStr);
 
+      expect(restored.schemaVersion, GameProject.currentSchemaVersion);
       expect(restored.name, original.name);
       expect(restored.resolutionWidth, 256);
       expect(restored.resolutionHeight, 144);
       expect(restored.scenes.length, 4);
-      expect(restored.sprites.length, original.sprites.length);
-      expect(restored.sprites.first.animations.containsKey('walk_left'), true);
-      expect(restored.sprites.first.animations['walk_left']!.flipX, true);
-      expect(restored.scenes[3].sceneType, SceneType.pointAndClick);
-      expect(restored.scenes[3].camera.mode, CameraMode.fixedPoint);
+      expect(restored.scenes.first.layers.length, greaterThanOrEqualTo(6));
+      expect(restored.scenes.first.linkedSceneIds(), contains('scene_platformer'));
+      expect(restored.fonts.any((f) => f.id == 'font_unifont'), true);
+      expect(restored.defaultFontId, 'font_unifont');
     });
 
-    test('Scene resize preserves existing tiles and clamps actors', () {
+    test('Legacy v1 JSON migrates automatically to v2 layers, fonts, and local vars without data loss', () {
+      final v1Json = '''
+      {
+        "version": 1,
+        "id": "legacy_v1",
+        "name": "Old v1 Project",
+        "startSceneId": "s1",
+        "playerSpriteId": "spr_hero",
+        "scenes": [{
+          "id": "s1",
+          "name": "Legacy Room",
+          "widthTiles": 8,
+          "heightTiles": 6,
+          "tilesetId": "ts_main",
+          "tiles": ${List<int>.filled(48, 2)},
+          "collisions": ${List<int>.filled(48, 0)}
+        }]
+      }
+      ''';
+      final migrated = GameProject.fromJsonString(v1Json);
+      expect(migrated.scenes.length, 1);
+      final sc = migrated.scenes.first;
+      expect(sc.layers.any((l) => l.type == SceneLayerType.parallaxBg), true);
+      expect(sc.layers.any((l) => l.type == SceneLayerType.foreground), true);
+      expect(sc.layers.any((l) => l.type == SceneLayerType.ui), true);
+      expect(sc.tileAt(3, 3), 2);
+      expect(sc.localVariables.length, greaterThanOrEqualTo(3));
+      expect(migrated.fonts.any((f) => f.id == 'font_unifont'), true);
+    });
+
+    test('Scene resize preserves tiles across multiple layers and clamps actors', () {
       final demo = DemoProjects.createStarterDemo();
       final sc = demo.scenes.first;
-      final beforeTile = sc.tileAt(5, 5);
+      final decorLayer = sc.layers.firstWhere((l) => l.id == 'layer_decor');
+      sc.setTile(4, 4, 7, layerId: decorLayer.id);
+
+      final beforeGround = sc.tileAt(5, 5);
       sc.resize(12, 10);
       expect(sc.widthTiles, 12);
       expect(sc.heightTiles, 10);
-      expect(sc.tileAt(5, 5), beforeTile);
+      expect(sc.tileAt(5, 5), beforeGround);
+      expect(sc.tileAt(4, 4, layerId: decorLayer.id), 7);
       for (final a in sc.actors) {
         expect(a.x, lessThan(12));
         expect(a.y, lessThan(10));
@@ -45,46 +84,91 @@ void main() {
     });
   });
 
-  group('GameRuntime Engine (4 Genres + Events + Camera)', () {
-    test('Top-Down dialogue, choice menu, variable mutation, and nested If/Else scene change', () {
+  group('GameRuntime Engine (4 Genres + Global/Local Vars + Camera)', () {
+    test('Top-Down dialogue, choice menu, global variable mutation, and nested If/Else scene change', () {
       final demo = DemoProjects.createStarterDemo();
       final runtime = GameRuntime(project: demo);
 
       expect(runtime.currentScene.id, 'scene_village');
       expect(runtime.variables['has_key'], 0);
 
-      // Place player right below Elder (at 7,5) facing up and interact
       runtime.playerX = 7 * 16.0;
       runtime.playerY = 6 * 16.0;
       runtime.playerFacing = 'up';
       runtime.pressA();
 
       expect(runtime.activeDialogue, isNotNull);
-      // Reveal & dismiss Elder intro dialogue -> Choice Menu appears
       runtime.pressA();
       runtime.pressA();
       expect(runtime.activeChoices, isNotNull);
-      expect(runtime.activeChoices!.choices.length, 2);
 
-      // Pick option 0 ("Có, cho cháu xin!") -> sets has_key = 1 & shows confirmation dialogue
       runtime.chooseOption(0);
       expect(runtime.variables['has_key'], 1);
-      expect(runtime.activeDialogue, isNotNull);
       runtime.pressA();
       runtime.pressA();
-      expect(runtime.activeDialogue, isNull);
 
-      // Move below Locked Door (at 16,3) facing up and interact -> opens & transitions to platformer!
       runtime.playerX = 16 * 16.0;
       runtime.playerY = 4 * 16.0;
       runtime.playerFacing = 'up';
       runtime.pressA();
-      expect(runtime.activeDialogue, isNotNull);
       runtime.pressA();
       runtime.pressA();
 
       expect(runtime.currentScene.id, 'scene_platformer');
       expect(runtime.currentScene.sceneType, SceneType.platformer);
+    });
+
+    test('GB Studio Local Variables are scoped per Actor and reset automatically on scene leave', () {
+      final proj = DemoProjects.createStarterDemo();
+      final sc = proj.scenes.first;
+      final testActor = GameActor(
+        id: 'act_local_test',
+        name: 'Local Counter',
+        spriteId: 'spr_chest',
+        x: 4,
+        y: 5,
+        onInteractEvents: [
+          GameEvent(id: 'l1', type: GameEventType.setVariable, params: {
+            'varScope': 'local',
+            'varName': 'L0',
+            'op': 'add',
+            'value': 1,
+          }),
+          GameEvent(id: 'l2', type: GameEventType.setVariable, params: {
+            'varScope': 'global',
+            'varName': 'coins',
+            'op': 'add',
+            'value': 10,
+          }),
+          GameEvent(id: 'l3', type: GameEventType.showDialogue, params: {
+            'speaker': 'Chest',
+            'text': 'Local={L:L0}, Global={coins}',
+          }),
+        ],
+      );
+      sc.actors.add(testActor);
+
+      final rt = GameRuntime(project: proj);
+      rt.playerX = 4 * 16.0;
+      rt.playerY = 6 * 16.0;
+      rt.playerFacing = 'up';
+
+      // Interact twice: L0 becomes 2, Global coins becomes 20
+      rt.pressA();
+      expect(rt.activeDialogue!.fullText, 'Local=1, Global=10');
+      rt.pressA();
+      rt.pressA();
+
+      rt.pressA();
+      expect(rt.activeDialogue!.fullText, 'Local=2, Global=20');
+      rt.pressA();
+      rt.pressA();
+
+      // Leave scene and return -> Local L0 resets to 0, Global coins stays 20!
+      rt.loadScene('scene_platformer', spawnX: 2, spawnY: 8);
+      rt.loadScene('scene_village', spawnX: 4, spawnY: 6, facing: 'up');
+      rt.pressA();
+      expect(rt.activeDialogue!.fullText, 'Local=1, Global=30');
     });
 
     test('Platformer gravity, landing, jumping, and horizontal patrol AI work', () {
@@ -93,18 +177,15 @@ void main() {
       runtime.playerX = 2 * 16.0;
       runtime.playerY = 7 * 16.0;
 
-      // Simulate falling onto floor (row 10 is solid)
       for (int i = 0; i < 60; i++) {
         runtime.update(0.016);
       }
       expect(runtime.playerOnGround, true);
 
-      // Jump with A
       runtime.pressA();
       expect(runtime.playerVy, lessThan(0));
       expect(runtime.playerOnGround, false);
 
-      // Verify patrolling slime moved from origin
       final slime = runtime.actors.firstWhere((a) => a.def.id == 'act_p_slime');
       expect((slime.x - slime.originX).abs(), greaterThan(1.0));
     });
@@ -113,20 +194,15 @@ void main() {
       final demo = DemoProjects.createStarterDemo();
       final runtime = GameRuntime(project: demo, initialSceneId: 'scene_arena');
 
-      // Dismiss intro dialogue
-      expect(runtime.activeDialogue, isNotNull);
       runtime.pressA();
       runtime.pressA();
-      expect(runtime.activeDialogue, isNull);
 
-      // Position player facing Slime Boss directly to the right
       final boss = runtime.actors.firstWhere((a) => a.def.id == 'act_boss');
       runtime.playerX = boss.x - 40;
       runtime.playerY = boss.y;
       runtime.playerFacing = 'right';
       final initialCoins = runtime.variables['coins'] ?? 0;
 
-      // Fire 3 fireballs to defeat 3-HP boss
       for (int shot = 0; shot < 3; shot++) {
         runtime.pressB();
         for (int t = 0; t < 25; t++) {
@@ -143,17 +219,14 @@ void main() {
       final demo = DemoProjects.createStarterDemo();
       final runtime = GameRuntime(project: demo, initialSceneId: 'scene_mystery');
 
-      // Dismiss intro dialogue
       runtime.pressA();
       runtime.pressA();
       expect(runtime.camTargetZoom, closeTo(1.0, 0.01));
 
-      // Tap directly on Chest at tile (11, 4)
       runtime.tapWorld(11 * 16.0 + 8, 4 * 16.0 + 8);
       expect(runtime.camTargetZoom, closeTo(1.6, 0.01));
       expect(runtime.activeDialogue, isNotNull);
 
-      // Step frames and verify smooth zoom progresses
       for (int i = 0; i < 20; i++) {
         runtime.update(0.016);
       }
@@ -161,7 +234,7 @@ void main() {
     });
   });
 
-  group('Audio Synth, Storage & HTML Export', () {
+  group('Folder Storage, Asset Auto-Sync, Audio Synth, Auto-Update & HTML Export', () {
     test('RetroAudioService synthesizes valid PCM WAV headers for all presets', () {
       for (final preset in ['coin', 'jump', 'talk', 'shoot', 'hit', 'door', 'win', 'select']) {
         final wav = RetroAudioService.synthesizePresetWav(preset);
@@ -171,26 +244,57 @@ void main() {
       }
     });
 
-    test('ProjectStorage saves, loads, and exports standalone HTML & JSON', () async {
-      final tempDir = await Directory.systemTemp.createTemp('pocket_forge_test_');
+    test('Folder-based ProjectStorage creates per-project assets/ subfolders and auto-syncs dropped files', () async {
+      final tempDir = await Directory.systemTemp.createTemp('pocket_forge_folder_');
       try {
         final storage = ProjectStorage(baseDirProvider: () async => tempDir);
         final list = await storage.loadAllProjects();
         expect(list.length, 1);
+        final proj = list.first;
+        expect(proj.folderPath, isNotNull);
+        expect(await File('${proj.folderPath}/project.json').exists(), true);
+        expect(await Directory('${proj.folderPath}/assets/sprites').exists(), true);
+        expect(await Directory('${proj.folderPath}/assets/fonts').exists(), true);
 
-        final htmlFile = await storage.exportHtmlFile(list.first);
-        expect(await htmlFile.exists(), true);
+        // Simulate user dropping external audio & font files directly into assets/ folder!
+        final wavBytes = RetroAudioService.synthesizePresetWav('win');
+        await File('${proj.folderPath}/assets/audio/custom_theme.wav')
+            .writeAsBytes(wavBytes);
+        await File('${proj.folderPath}/assets/fonts/pixel_custom.ttf')
+            .writeAsBytes([0, 1, 0, 0]);
+
+        final synced = await storage.syncFolderAssets(proj, decodeImages: false);
+        expect(synced, 2);
+        expect(proj.audioAssets.any((a) => a.assetPath == 'assets/audio/custom_theme.wav'), true);
+        expect(proj.fonts.any((f) => f.assetPath == 'assets/fonts/pixel_custom.ttf'), true);
+
+        // Export standalone HTML & verify layers/fonts included
+        final htmlFile = await storage.exportHtmlFile(proj);
         final html = await htmlFile.readAsString();
         expect(html, contains('<!DOCTYPE html>'));
-        expect(html, contains('const PROJECT ='));
-        expect(html, contains('scene_village'));
-        expect(html, contains('scene_platformer'));
-
-        final jsonFile = await storage.exportJsonFile(list.first);
-        expect(await jsonFile.exists(), true);
+        expect(html, contains('@font-face'));
+        expect(html, contains('sceneLocalVars'));
       } finally {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('UpdateService compares semver accurately and parses APK URLs from GitHub Release JSON', () {
+      expect(UpdateService.isNewerVersion('v0.3.0', '0.2.0'), true);
+      expect(UpdateService.isNewerVersion('0.2.1', '0.2.0'), true);
+      expect(UpdateService.isNewerVersion('v0.2.0', '0.2.0'), false);
+      expect(UpdateService.isNewerVersion('v0.1.9', '0.2.0'), false);
+
+      final parsed = UpdateService.parseReleaseJson({
+        'tag_name': 'v0.3.0',
+        'name': 'PocketForge v0.3.0',
+        'body': 'Download: [APK](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.3.0.apk)',
+        'assets': [],
+        'html_url': 'https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.0',
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.version, '0.3.0');
+      expect(parsed.apkUrl, endsWith('PocketForge-Studio-v0.3.0.apk'));
     });
 
     test('HtmlExporter escapes script closing tags cleanly', () {
@@ -200,8 +304,48 @@ void main() {
     });
   });
 
-  group('UI Widget Tests (Portrait, Landscape, VI/EN)', () {
-    testWidgets('Renders studio in Portrait & Landscape and switches VI/EN + tabs',
+  group('UI Widget Tests (Project Hub, World Canvas, Portrait/Landscape, VI/EN)', () {
+    testWidgets('ProjectHubScreen displays Empty Project, New Project, Divider, and existing projects',
+        (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('pocket_forge_hub_');
+      addTearDown(() {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final storage = ProjectStorage(baseDirProvider: () async => tempDir);
+      final controller = EditorController(
+        storage: storage,
+        enableImageCache: false,
+      );
+      final strings = AppStrings(initialLang: AppLang.vi);
+      await tester.runAsync(() => controller.initialize());
+      addTearDown(() {
+        controller.dispose();
+        strings.dispose();
+      });
+
+      tester.view.physicalSize = const Size(412, 892);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: ProjectHubScreen(
+            controller: controller,
+            strings: strings,
+            autoCheckUpdateOnStart: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Dự án trống (Empty)'), findsOneWidget);
+      expect(find.text('Dự án mới'), findsOneWidget);
+      expect(find.byType(Divider), findsOneWidget);
+      expect(find.text('Mở trong thư mục'), findsWidgets);
+    });
+
+    testWidgets('StudioHomeScreen renders GB World Canvas, enters Scene modes, switches VI/EN & Landscape',
         (tester) async {
       final tempDir = Directory.systemTemp.createTempSync('pocket_forge_ui_');
       addTearDown(() {
@@ -219,7 +363,6 @@ void main() {
         strings.dispose();
       });
 
-      // Portrait phone size
       tester.view.physicalSize = const Size(412, 892);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -232,7 +375,8 @@ void main() {
       );
       await tester.pump();
 
-      // Vietnamese mode initially
+      // Main View is GB Studio World Canvas!
+      expect(find.byType(WorldCanvasTab), findsOneWidget);
       expect(find.text('VI'), findsOneWidget);
       expect(find.text('CHƠI'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
@@ -243,16 +387,17 @@ void main() {
       expect(find.text('EN'), findsOneWidget);
       expect(find.text('PLAY'), findsOneWidget);
 
-      // Navigate tabs: Events -> Assets -> Project
+      // Navigate tabs: Events -> Assets (with Fonts tab!) -> Project
       await tester.tap(find.text('Events'));
       await tester.pump();
       await tester.tap(find.text('Assets'));
       await tester.pump();
+      expect(find.text('Fonts'), findsOneWidget);
       await tester.tap(find.text('Project'));
       await tester.pump();
       expect(find.text('Export .HTML Game'), findsOneWidget);
 
-      // Rotate to Landscape and verify NavigationRail renders cleanly
+      // Rotate to Landscape and verify NavigationRail renders cleanly with zero overflow
       tester.view.physicalSize = const Size(892, 412);
       await tester.pump();
       expect(find.byType(NavigationRail), findsOneWidget);

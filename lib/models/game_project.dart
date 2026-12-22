@@ -1,37 +1,10 @@
 import 'dart:convert';
 import 'package:pocket_forge/models/game_scene.dart';
+import 'package:pocket_forge/models/game_variable.dart';
 import 'package:pocket_forge/models/palette.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
 
-class GameVariable {
-  String name;
-  int initialValue;
-  bool isFlag;
-
-  GameVariable({
-    required this.name,
-    this.initialValue = 0,
-    this.isFlag = false,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'initialValue': initialValue,
-        'isFlag': isFlag,
-      };
-
-  factory GameVariable.fromJson(Map<String, dynamic> json) => GameVariable(
-        name: json['name'] as String? ?? 'var',
-        initialValue: (json['initialValue'] as num?)?.toInt() ?? 0,
-        isFlag: json['isFlag'] as bool? ?? false,
-      );
-
-  GameVariable clone() => GameVariable(
-        name: name,
-        initialValue: initialValue,
-        isFlag: isFlag,
-      );
-}
+export 'package:pocket_forge/models/game_variable.dart';
 
 class HudConfig {
   bool showHp;
@@ -64,6 +37,9 @@ class HudConfig {
 }
 
 class GameProject {
+  static const int currentSchemaVersion = 2;
+
+  int schemaVersion;
   String id;
   String name;
   int updatedAtMs;
@@ -77,13 +53,19 @@ class GameProject {
   int playerStartY;
   int playerMaxHp;
   HudConfig hud;
-  List<GameVariable> variables;
+  String defaultFontId;
+  List<GameVariable> variables; // Global variables
   List<SpriteAsset> sprites;
   List<TilesetAsset> tilesets;
   List<AudioAsset> audioAssets;
+  List<FontAsset> fonts;
   List<GameScene> scenes;
 
+  /// Runtime path on disk (e.g. /storage/emulated/0/PocketForge/my_game). Not serialized.
+  String? folderPath;
+
   GameProject({
+    this.schemaVersion = currentSchemaVersion,
     required this.id,
     required this.name,
     int? updatedAtMs,
@@ -97,11 +79,14 @@ class GameProject {
     this.playerStartY = 2,
     this.playerMaxHp = 5,
     HudConfig? hud,
+    this.defaultFontId = 'font_unifont',
     List<GameVariable>? variables,
     List<SpriteAsset>? sprites,
     List<TilesetAsset>? tilesets,
     List<AudioAsset>? audioAssets,
+    List<FontAsset>? fonts,
     List<GameScene>? scenes,
+    this.folderPath,
   })  : updatedAtMs = updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
         palette = palette ?? List<int>.from(RetroPalette.default32),
         hud = hud ?? HudConfig(),
@@ -109,6 +94,9 @@ class GameProject {
         sprites = sprites ?? [],
         tilesets = tilesets ?? [],
         audioAssets = audioAssets ?? [],
+        fonts = fonts != null && fonts.isNotEmpty
+            ? fonts
+            : FontAsset.builtinDefaults(),
         scenes = scenes ?? [];
 
   GameScene? findScene(String id) {
@@ -139,8 +127,15 @@ class GameProject {
     return null;
   }
 
+  FontAsset resolveDefaultFont() {
+    for (final f in fonts) {
+      if (f.id == defaultFontId) return f;
+    }
+    return fonts.isNotEmpty ? fonts.first : FontAsset.builtinDefaults().first;
+  }
+
   Map<String, dynamic> toJson() => {
-        'version': 1,
+        'version': currentSchemaVersion,
         'id': id,
         'name': name,
         'updatedAtMs': updatedAtMs,
@@ -154,56 +149,90 @@ class GameProject {
         'playerStartY': playerStartY,
         'playerMaxHp': playerMaxHp,
         'hud': hud.toJson(),
+        'defaultFontId': defaultFontId,
         'variables': variables.map((v) => v.toJson()).toList(),
         'sprites': sprites.map((s) => s.toJson()).toList(),
         'tilesets': tilesets.map((t) => t.toJson()).toList(),
         'audioAssets': audioAssets.map((a) => a.toJson()).toList(),
+        'fonts': fonts.map((f) => f.toJson()).toList(),
         'scenes': scenes.map((s) => s.toJson()).toList(),
       };
 
-  factory GameProject.fromJson(Map<String, dynamic> json) => GameProject(
-        id: json['id'] as String? ?? 'proj_${DateTime.now().millisecondsSinceEpoch}',
-        name: json['name'] as String? ?? 'Untitled Game',
-        updatedAtMs: (json['updatedAtMs'] as num?)?.toInt() ??
-            DateTime.now().millisecondsSinceEpoch,
-        resolutionWidth: (json['resolutionWidth'] as num?)?.toInt() ?? 256,
-        resolutionHeight: (json['resolutionHeight'] as num?)?.toInt() ?? 144,
-        tileSize: (json['tileSize'] as num?)?.toInt() ?? 16,
-        palette: (json['palette'] as List<dynamic>?)
-                ?.map((e) => (e as num).toInt())
-                .toList() ??
-            List<int>.from(RetroPalette.default32),
-        startSceneId: json['startSceneId'] as String? ?? 'scene_1',
-        playerSpriteId: json['playerSpriteId'] as String? ?? 'spr_hero',
-        playerStartX: (json['playerStartX'] as num?)?.toInt() ?? 2,
-        playerStartY: (json['playerStartY'] as num?)?.toInt() ?? 2,
-        playerMaxHp: (json['playerMaxHp'] as num?)?.toInt() ?? 5,
-        hud: json['hud'] != null
-            ? HudConfig.fromJson(json['hud'] as Map<String, dynamic>)
-            : HudConfig(),
-        variables: (json['variables'] as List<dynamic>? ?? [])
-            .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
-            .toList(),
-        sprites: (json['sprites'] as List<dynamic>? ?? [])
-            .map((s) => SpriteAsset.fromJson(s as Map<String, dynamic>))
-            .toList(),
-        tilesets: (json['tilesets'] as List<dynamic>? ?? [])
-            .map((t) => TilesetAsset.fromJson(t as Map<String, dynamic>))
-            .toList(),
-        audioAssets: (json['audioAssets'] as List<dynamic>? ?? [])
-            .map((a) => AudioAsset.fromJson(a as Map<String, dynamic>))
-            .toList(),
-        scenes: (json['scenes'] as List<dynamic>? ?? [])
-            .map((s) => GameScene.fromJson(s as Map<String, dynamic>))
-            .toList(),
+  /// Safely loads and migrates v1 -> v2 projects without losing any data.
+  factory GameProject.fromJson(Map<String, dynamic> json) {
+    final parsedHud = json['hud'] != null
+        ? HudConfig.fromJson(json['hud'] as Map<String, dynamic>)
+        : HudConfig();
+
+    final rawScenes = json['scenes'] as List<dynamic>? ?? [];
+    final scenes = <GameScene>[];
+    for (int i = 0; i < rawScenes.length; i++) {
+      final sc = GameScene.fromJson(
+        rawScenes[i] as Map<String, dynamic>,
+        indexFallback: i,
       );
+      sc.ensureLayers(scoreVar: parsedHud.scoreVariable);
+      scenes.add(sc);
+    }
+
+    final parsedFonts = (json['fonts'] as List<dynamic>? ?? [])
+        .map((f) => FontAsset.fromJson(f as Map<String, dynamic>))
+        .toList();
+    // Ensure built-in universal Unicode fonts are always present on migration
+    for (final builtin in FontAsset.builtinDefaults()) {
+      if (!parsedFonts.any((f) => f.id == builtin.id)) {
+        parsedFonts.insert(0, builtin);
+      }
+    }
+
+    return GameProject(
+      schemaVersion: (json['version'] as num?)?.toInt() ?? 1,
+      id: json['id'] as String? ?? 'proj_${DateTime.now().millisecondsSinceEpoch}',
+      name: json['name'] as String? ?? 'Untitled Game',
+      updatedAtMs: (json['updatedAtMs'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch,
+      resolutionWidth: (json['resolutionWidth'] as num?)?.toInt() ?? 256,
+      resolutionHeight: (json['resolutionHeight'] as num?)?.toInt() ?? 144,
+      tileSize: (json['tileSize'] as num?)?.toInt() ?? 16,
+      palette: (json['palette'] as List<dynamic>?)
+              ?.map((e) => (e as num).toInt())
+              .toList() ??
+          List<int>.from(RetroPalette.default32),
+      startSceneId: json['startSceneId'] as String? ??
+          (scenes.isNotEmpty ? scenes.first.id : 'scene_1'),
+      playerSpriteId: json['playerSpriteId'] as String? ?? 'spr_hero',
+      playerStartX: (json['playerStartX'] as num?)?.toInt() ?? 2,
+      playerStartY: (json['playerStartY'] as num?)?.toInt() ?? 2,
+      playerMaxHp: (json['playerMaxHp'] as num?)?.toInt() ?? 5,
+      hud: parsedHud,
+      defaultFontId: json['defaultFontId'] as String? ?? 'font_unifont',
+      variables: (json['variables'] as List<dynamic>? ?? [])
+          .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
+          .toList(),
+      sprites: (json['sprites'] as List<dynamic>? ?? [])
+          .map((s) => SpriteAsset.fromJson(s as Map<String, dynamic>))
+          .toList(),
+      tilesets: (json['tilesets'] as List<dynamic>? ?? [])
+          .map((t) => TilesetAsset.fromJson(t as Map<String, dynamic>))
+          .toList(),
+      audioAssets: (json['audioAssets'] as List<dynamic>? ?? [])
+          .map((a) => AudioAsset.fromJson(a as Map<String, dynamic>))
+          .toList(),
+      fonts: parsedFonts,
+      scenes: scenes,
+    );
+  }
 
   String toPrettyJson() => const JsonEncoder.withIndent('  ').convert(toJson());
 
   static GameProject fromJsonString(String raw) =>
       GameProject.fromJson(jsonDecode(raw) as Map<String, dynamic>);
 
-  GameProject clone() => GameProject.fromJson(
-        jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>,
-      );
+  GameProject clone() {
+    final copy = GameProject.fromJson(
+      jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>,
+    );
+    copy.folderPath = folderPath;
+    return copy;
+  }
 }

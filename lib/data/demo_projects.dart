@@ -1130,6 +1130,16 @@ class DemoProjects {
       ),
     ]);
 
+    // Set World Canvas layout positions for clean left-to-right GB Studio graph arrows
+    scene1.worldX = 60;
+    scene1.worldY = 90;
+    scene2.worldX = 360;
+    scene2.worldY = 70;
+    scene3.worldX = 680;
+    scene3.worldY = 90;
+    scene4.worldX = 980;
+    scene4.worldY = 90;
+
     return GameProject(
       id: 'demo_pixel_quest',
       name: 'Pixel Quest (Demo 4 Thể Loại)',
@@ -1163,6 +1173,8 @@ class DemoProjects {
     final scene = GameScene(
       id: 'scene_1',
       name: 'Scene 1',
+      worldX: 80,
+      worldY: 80,
       widthTiles: 20,
       heightTiles: 12,
       tilesetId: 'ts_main',
@@ -1201,6 +1213,43 @@ class DemoProjects {
         GameVariable(name: 'flag_1', initialValue: 0, isFlag: true),
       ],
       sprites: defaultSprites(),
+      tilesets: [defaultTileset()],
+      audioAssets: defaultAudioAssets(),
+      scenes: [scene],
+    );
+  }
+
+  /// Creates an ultra-minimal Empty Project (1 completely blank scene on empty World Canvas).
+  static GameProject createEmptyProject({String name = 'Empty Project'}) {
+    final scene = GameScene(
+      id: 'scene_1',
+      name: 'Scene 1',
+      worldX: 100,
+      worldY: 100,
+      widthTiles: 16,
+      heightTiles: 9,
+      tilesetId: 'ts_main',
+      backgroundColorIndex: 0,
+      sceneType: SceneType.topDown,
+      tiles: List<int>.filled(16 * 9, -1),
+      collisions: List<int>.filled(16 * 9, 0),
+    );
+    return GameProject(
+      id: 'empty_${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      resolutionWidth: 256,
+      resolutionHeight: 144,
+      tileSize: 16,
+      startSceneId: scene.id,
+      playerSpriteId: 'spr_hero',
+      playerStartX: 2,
+      playerStartY: 2,
+      playerMaxHp: 5,
+      hud: HudConfig(showHp: true, showScore: false, scoreVariable: 'score'),
+      variables: [
+        GameVariable(name: 'score', initialValue: 0, isFlag: false),
+      ],
+      sprites: [defaultSprites().first],
       tilesets: [defaultTileset()],
       audioAssets: defaultAudioAssets(),
       scenes: [scene],

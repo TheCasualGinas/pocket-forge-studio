@@ -6,15 +6,18 @@ import 'dart:ui' as ui;
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
 
-/// Decodes and caches crisp ui.Image instances for spritesheets, tilesets, and scene backgrounds.
+/// Decodes and caches crisp ui.Image instances for spritesheets, tilesets, scene backgrounds, and parallax layers.
 class PixelImageCache {
   final Map<String, ui.Image> _sprites = {};
   final Map<String, ui.Image> _tilesets = {};
   final Map<String, ui.Image> _backgrounds = {};
+  final Map<String, ui.Image> _layerImages = {};
 
   ui.Image? spriteImage(String spriteId) => _sprites[spriteId];
   ui.Image? tilesetImage(String tilesetId) => _tilesets[tilesetId];
   ui.Image? backgroundImage(String sceneId) => _backgrounds[sceneId];
+  ui.Image? layerImage(String sceneId, String layerId) =>
+      _layerImages['$sceneId:$layerId'];
 
   Future<void> rebuildForProject(GameProject project) async {
     clear();
@@ -31,6 +34,12 @@ class PixelImageCache {
           scene.backgroundPngBase64!.isNotEmpty) {
         final img = await decodeBase64Image(scene.backgroundPngBase64!);
         if (img != null) _backgrounds[scene.id] = img;
+      }
+      for (final layer in scene.layers) {
+        if (layer.pngBase64 != null && layer.pngBase64!.isNotEmpty) {
+          final img = await decodeBase64Image(layer.pngBase64!);
+          if (img != null) _layerImages['${scene.id}:${layer.id}'] = img;
+        }
       }
     }
   }
@@ -67,6 +76,23 @@ class PixelImageCache {
     }
   }
 
+  Future<void> refreshLayerImage(
+    String sceneId,
+    String layerId,
+    String? base64Png,
+  ) async {
+    final key = '$sceneId:$layerId';
+    _layerImages[key]?.dispose();
+    if (base64Png == null || base64Png.isEmpty) {
+      _layerImages.remove(key);
+      return;
+    }
+    final img = await decodeBase64Image(base64Png);
+    if (img != null) {
+      _layerImages[key] = img;
+    }
+  }
+
   void clear() {
     for (final img in _sprites.values) {
       img.dispose();
@@ -77,9 +103,13 @@ class PixelImageCache {
     for (final img in _backgrounds.values) {
       img.dispose();
     }
+    for (final img in _layerImages.values) {
+      img.dispose();
+    }
     _sprites.clear();
     _tilesets.clear();
     _backgrounds.clear();
+    _layerImages.clear();
   }
 
   static Future<ui.Image?> decodeBase64Image(String base64Str) async {

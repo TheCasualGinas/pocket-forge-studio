@@ -118,6 +118,18 @@ class _EventEditorTabState extends State<EventEditorTab> {
                       },
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: s.t('local_variables'),
+                    icon: const Icon(Icons.data_object,
+                        color: Color(0xFFD175B8), size: 22),
+                    onPressed: () => _showLocalVarsModal(
+                      context,
+                      selectedActor?.localVariables ??
+                          selectedTrigger?.localVariables ??
+                          scene.localVariables,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -692,19 +704,50 @@ class _EventEditorTabState extends State<EventEditorTab> {
         ];
 
       case GameEventType.setVariable:
-        final curVar = (ev.params['varName'] ?? varNames.first).toString();
-        if (!varNames.contains(curVar)) varNames.add(curVar);
+        final scope = (ev.params['varScope'] ?? 'global').toString();
+        final localList = _activeLocalVars(scene).map((v) => v.name).toList();
+        final pool = scope == 'local'
+            ? (localList.isNotEmpty ? localList : ['L0', 'L1', 'L2'])
+            : varNames;
+        final curVar = (ev.params['varName'] ?? pool.first).toString();
+        if (!pool.contains(curVar)) pool.add(curVar);
         return [
           DropdownButtonFormField<String>(
-            initialValue: curVar,
-            decoration: const InputDecoration(labelText: 'Variable / Biến'),
-            items: varNames
-                .map((n) => DropdownMenuItem(value: n, child: Text(n)))
-                .toList(),
-            onChanged: (v) => setP('varName', v ?? varNames.first),
+            isExpanded: true,
+            initialValue: scope,
+            decoration: InputDecoration(labelText: widget.strings.t('var_scope')),
+            items: [
+              DropdownMenuItem(
+                  value: 'global',
+                  child: Text(widget.strings.t('scope_global'),
+                      overflow: TextOverflow.ellipsis)),
+              DropdownMenuItem(
+                  value: 'local',
+                  child: Text(widget.strings.t('scope_local'),
+                      overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) {
+              final nextScope = v ?? 'global';
+              setP('varScope', nextScope);
+              final nextPool = nextScope == 'local'
+                  ? (localList.isNotEmpty ? localList : ['L0'])
+                  : varNames;
+              if (nextPool.isNotEmpty) setP('varName', nextPool.first);
+            },
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: curVar,
+            decoration: const InputDecoration(labelText: 'Variable / Biến'),
+            items: pool
+                .map((n) => DropdownMenuItem(value: n, child: Text(n)))
+                .toList(),
+            onChanged: (v) => setP('varName', v ?? pool.first),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: (ev.params['op'] ?? 'set').toString(),
             decoration: const InputDecoration(labelText: 'Operation'),
             items: const [
@@ -724,19 +767,50 @@ class _EventEditorTabState extends State<EventEditorTab> {
         ];
 
       case GameEventType.ifCondition:
-        final curVar = (ev.params['varName'] ?? varNames.first).toString();
-        if (!varNames.contains(curVar)) varNames.add(curVar);
+        final scope = (ev.params['varScope'] ?? 'global').toString();
+        final localList = _activeLocalVars(scene).map((v) => v.name).toList();
+        final pool = scope == 'local'
+            ? (localList.isNotEmpty ? localList : ['L0', 'L1', 'L2'])
+            : varNames;
+        final curVar = (ev.params['varName'] ?? pool.first).toString();
+        if (!pool.contains(curVar)) pool.add(curVar);
         return [
           DropdownButtonFormField<String>(
-            initialValue: curVar,
-            decoration: const InputDecoration(labelText: 'Variable / Biến'),
-            items: varNames
-                .map((n) => DropdownMenuItem(value: n, child: Text(n)))
-                .toList(),
-            onChanged: (v) => setP('varName', v ?? varNames.first),
+            isExpanded: true,
+            initialValue: scope,
+            decoration: InputDecoration(labelText: widget.strings.t('var_scope')),
+            items: [
+              DropdownMenuItem(
+                  value: 'global',
+                  child: Text(widget.strings.t('scope_global'),
+                      overflow: TextOverflow.ellipsis)),
+              DropdownMenuItem(
+                  value: 'local',
+                  child: Text(widget.strings.t('scope_local'),
+                      overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) {
+              final nextScope = v ?? 'global';
+              setP('varScope', nextScope);
+              final nextPool = nextScope == 'local'
+                  ? (localList.isNotEmpty ? localList : ['L0'])
+                  : varNames;
+              if (nextPool.isNotEmpty) setP('varName', nextPool.first);
+            },
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: curVar,
+            decoration: const InputDecoration(labelText: 'Variable / Biến'),
+            items: pool
+                .map((n) => DropdownMenuItem(value: n, child: Text(n)))
+                .toList(),
+            onChanged: (v) => setP('varName', v ?? pool.first),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: (ev.params['op'] ?? '==').toString(),
             decoration: const InputDecoration(labelText: 'Compare'),
             items: const ['==', '!=', '>', '<', '>=', '<=']
@@ -1146,4 +1220,117 @@ class _EventEditorTabState extends State<EventEditorTab> {
         GameEventType.playSound => Icons.volume_up_outlined,
         GameEventType.playMusic => Icons.music_note_outlined,
       };
+
+  List<GameVariable> _activeLocalVars(GameScene scene) {
+    if (widget.controller.selectedActorId != null) {
+      for (final a in scene.actors) {
+        if (a.id == widget.controller.selectedActorId) return a.localVariables;
+      }
+    }
+    if (widget.controller.selectedTriggerId != null) {
+      for (final t in scene.triggers) {
+        if (t.id == widget.controller.selectedTriggerId) return t.localVariables;
+      }
+    }
+    return scene.localVariables;
+  }
+
+  Future<void> _showLocalVarsModal(
+    BuildContext context,
+    List<GameVariable> localVars,
+  ) async {
+    final s = widget.strings;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF171B2E),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 14,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 18,
+        ),
+        child: StatefulBuilder(
+          builder: (ctx, setM) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.data_object, color: Color(0xFFD175B8)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.t('local_variables'),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        setM(() {
+                          localVars.add(GameVariable(
+                            name: 'L${localVars.length}',
+                            initialValue: 0,
+                          ));
+                        });
+                        widget.controller.markDirty();
+                      },
+                      icon: const Icon(Icons.add, size: 16),
+                      label: Text(s.t('add')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                for (int i = 0; i < localVars.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            initialValue: localVars[i].name,
+                            decoration: const InputDecoration(labelText: 'Name'),
+                            onChanged: (v) {
+                              if (v.trim().isNotEmpty) {
+                                localVars[i].name = v.trim();
+                                widget.controller.markDirty();
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextFormField(
+                            initialValue: localVars[i].initialValue.toString(),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Init'),
+                            onChanged: (v) {
+                              localVars[i].initialValue = int.tryParse(v) ?? 0;
+                              widget.controller.markDirty();
+                            },
+                          ),
+                        ),
+                        if (localVars.length > 1)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline,
+                                size: 18, color: Colors.redAccent),
+                            onPressed: () {
+                              setM(() => localVars.removeAt(i));
+                              widget.controller.markDirty();
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
