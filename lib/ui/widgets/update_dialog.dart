@@ -33,8 +33,10 @@ Future<UpdateCheckResult> checkAndPromptUpdate(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF7A1F2B),
+          duration: const Duration(seconds: 7),
           content: Text(
             '${strings.t('update_check_failed')}: ${result.errorMessage ?? 'Network error'}',
+            style: const TextStyle(color: Colors.white, fontSize: 12),
           ),
           action: SnackBarAction(
             label: 'GitHub',

@@ -49,15 +49,16 @@ class UpdateInstallResult {
   });
 }
 
-/// Checks for newer PocketForge Studio versions using a zero-rate-limit CDN manifest
-/// (`apk-releases/latest.json`) with GitHub Web & API fallbacks, downloads & validates
-/// the APK with progress reporting, checks Android install permission, and triggers the installer.
+/// Checks for newer PocketForge Studio versions using Android's native networking stack
+/// (respecting system Wi-Fi Proxy, VPN, Private DNS) across 4 zero-rate-limit / fallback
+/// tiers (GitHub Raw CDN -> jsDelivr Cloudflare CDN -> GitHub Web JSON -> GitHub API),
+/// downloads & verifies the APK, checks Android install permission, and triggers the installer.
 class UpdateService {
-  static const String currentVersion = '0.3.1';
+  static const String currentVersion = '0.3.2';
   static const String repoOwner = 'TheCasualGinas';
   static const String repoName = 'pocket-forge-studio';
 
-  /// Zero-rate-limit CDN manifest hosted on the `apk-releases` branch.
+  /// Tier 1: Zero-rate-limit GitHub Raw manifest on `apk-releases`.
   static Uri latestManifestUri({int? cacheBuster}) {
     final ts = cacheBuster ?? DateTime.now().millisecondsSinceEpoch;
     return Uri.parse(
@@ -65,12 +66,20 @@ class UpdateService {
     );
   }
 
-  /// GitHub web JSON endpoint (not subject to the 60 req/hr unauthenticated API limit).
+  /// Tier 2: Cloudflare-backed jsDelivr CDN mirror (bypasses ISP blocks on raw.githubusercontent.com).
+  static Uri jsDelivrManifestUri({int? cacheBuster}) {
+    final ts = cacheBuster ?? DateTime.now().millisecondsSinceEpoch;
+    return Uri.parse(
+      'https://cdn.jsdelivr.net/gh/$repoOwner/$repoName@apk-releases/latest.json?t=$ts',
+    );
+  }
+
+  /// Tier 3: GitHub web JSON endpoint (not subject to 60 req/hr API rate limit).
   static Uri get latestWebReleaseUri => Uri.parse(
         'https://github.com/$repoOwner/$repoName/releases/latest',
       );
 
-  /// Standard GitHub Releases API endpoint (fallback).
+  /// Tier 4: Standard GitHub Releases API endpoint (fallback).
   static Uri get latestReleaseApi => Uri.parse(
         'https://api.github.com/repos/$repoOwner/$repoName/releases/latest',
       );
@@ -80,7 +89,12 @@ class UpdateService {
     return 'https://raw.githubusercontent.com/$repoOwner/$repoName/apk-releases/PocketForge-Studio-v$clean.apk';
   }
 
-  /// Compares two semantic version strings (e.g. 'v0.3.1' vs '0.2.0').
+  static String alternateGitHubRawApkUrl(String version) {
+    final clean = version.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    return 'https://github.com/$repoOwner/$repoName/raw/apk-releases/PocketForge-Studio-v$clean.apk';
+  }
+
+  /// Compares two semantic version strings (e.g. 'v0.3.2' vs '0.2.0').
   static bool isNewerVersion(String latestRaw, String currentRaw) {
     List<int> parse(String s) {
       final clean = s.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
@@ -164,48 +178,51 @@ class UpdateService {
     final current = installedVersion ?? currentVersion;
     final errors = <String>[];
 
-    // Tier 1: Zero-rate-limit CDN latest.json manifest on apk-releases branch
+    // Tier 1: GitHub Raw latest.json manifest
     final manifestRes = await _fetchJson(latestManifestUri());
     if (manifestRes.$1 != null) {
       final info = parseManifestJson(manifestRes.$1!);
-      if (info != null) {
-        return _evaluateVersion(info, current);
-      }
+      if (info != null) return _evaluateVersion(info, current);
     } else if (manifestRes.$2 != null) {
-      errors.add('Manifest: ${manifestRes.$2}');
+      errors.add('Raw: ${manifestRes.$2}');
     }
 
-    // Tier 2: GitHub web JSON endpoint (no 60/hr API rate limit)
+    // Tier 2: Cloudflare jsDelivr CDN mirror of latest.json (great in Vietnam / restricted networks)
+    final cdnRes = await _fetchJson(jsDelivrManifestUri());
+    if (cdnRes.$1 != null) {
+      final info = parseManifestJson(cdnRes.$1!);
+      if (info != null) return _evaluateVersion(info, current);
+    } else if (cdnRes.$2 != null) {
+      errors.add('CDN: ${cdnRes.$2}');
+    }
+
+    // Tier 3: GitHub web JSON endpoint (no 60/hr API rate limit)
     final webRes = await _fetchJson(
       latestWebReleaseUri,
       acceptHeader: 'application/json',
     );
     if (webRes.$1 != null) {
       final info = parseReleaseJson(webRes.$1!);
-      if (info != null) {
-        return _evaluateVersion(info, current);
-      }
+      if (info != null) return _evaluateVersion(info, current);
     } else if (webRes.$2 != null) {
       errors.add('Web: ${webRes.$2}');
     }
 
-    // Tier 3: Standard GitHub Releases API fallback
+    // Tier 4: Standard GitHub Releases API fallback
     final apiRes = await _fetchJson(
       latestReleaseApi,
       acceptHeader: 'application/vnd.github+json',
     );
     if (apiRes.$1 != null) {
       final info = parseReleaseJson(apiRes.$1!);
-      if (info != null) {
-        return _evaluateVersion(info, current);
-      }
+      if (info != null) return _evaluateVersion(info, current);
     } else if (apiRes.$2 != null) {
       errors.add('API: ${apiRes.$2}');
     }
 
     return UpdateCheckResult(
       status: UpdateCheckStatus.error,
-      errorMessage: errors.isEmpty ? 'Network error' : errors.first,
+      errorMessage: errors.isEmpty ? 'Network error' : errors.take(2).join(' | '),
     );
   }
 
@@ -226,11 +243,37 @@ class UpdateService {
     Uri uri, {
     String acceptHeader = 'application/json',
   }) async {
+    final userAgent = 'PocketForge-Studio/$currentVersion';
+
+    // Prefer Android native HttpURLConnection (supports system Wi-Fi Proxy, VPN, Private DNS)
+    if (Platform.isAndroid) {
+      final native = await PlatformBridge.nativeHttpGet(
+        uri.toString(),
+        accept: acceptHeader,
+        userAgent: userAgent,
+      );
+      if (native != null) {
+        if (native.isOk) {
+          try {
+            final decoded = jsonDecode(native.body!);
+            if (decoded is Map<String, dynamic>) {
+              return (decoded, null);
+            }
+            return (null, 'Invalid JSON');
+          } catch (e) {
+            return (null, 'JSON parse error');
+          }
+        }
+        return (null, native.error ?? 'HTTP ${native.statusCode}');
+      }
+    }
+
+    // Dart HttpClient fallback (Linux/Desktop/unit tests)
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final req = await client.getUrl(uri);
       req.headers.set('Accept', acceptHeader);
-      req.headers.set('User-Agent', 'PocketForge-Studio/$currentVersion');
+      req.headers.set('User-Agent', userAgent);
       req.headers.set('Cache-Control', 'no-cache');
       final res = await req.close().timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) {
@@ -242,8 +285,10 @@ class UpdateService {
         return (decoded, null);
       }
       return (null, 'Invalid JSON');
+    } on SocketException catch (e) {
+      return (null, e.message.isNotEmpty ? e.message : 'SocketException');
     } catch (e) {
-      return (null, e.runtimeType.toString());
+      return (null, e.toString());
     } finally {
       client.close(force: true);
     }
@@ -255,36 +300,86 @@ class UpdateService {
     return res.hasUpdate ? res.info : null;
   }
 
-  /// Downloads & verifies the APK, checks Android install permission, and launches the installer.
+  /// Downloads & verifies the APK using Android native HttpURLConnection (with fallback URL),
+  /// checks Android install permission, and launches the installer.
   static Future<UpdateInstallResult> downloadAndInstallDetailed(
     UpdateInfo info, {
     void Function(double progress)? onProgress,
   }) async {
-    final urlStr = info.apkUrl;
-    if (urlStr == null || urlStr.isEmpty) {
+    final primaryUrl = info.apkUrl;
+    if (primaryUrl == null || primaryUrl.isEmpty) {
       return const UpdateInstallResult(ok: false, errorMessage: 'Missing APK URL');
     }
+    final candidateUrls = <String>[
+      primaryUrl,
+      alternateGitHubRawApkUrl(info.version),
+    ].toSet().toList();
+
+    final cacheDir = await getTemporaryDirectory();
+    final outFile = File('${cacheDir.path}/PocketForge-v${info.version}.apk');
+    String? lastError;
+
+    for (final urlStr in candidateUrls) {
+      if (await outFile.exists()) {
+        await outFile.delete();
+      }
+      final dlErr = await _downloadToFile(
+        urlStr,
+        outFile,
+        onProgress: onProgress,
+      );
+      if (dlErr != null) {
+        lastError = dlErr;
+        continue;
+      }
+
+      // Verify file size (> 1 MB) and ZIP/APK magic header (PK\x03\x04)
+      final verifyErr = await _verifyApkFile(outFile);
+      if (verifyErr != null) {
+        lastError = verifyErr;
+        continue;
+      }
+
+      onProgress?.call(1.0);
+      return await installDownloadedApk(outFile.path);
+    }
+
+    return UpdateInstallResult(
+      ok: false,
+      errorMessage: lastError ?? 'Download failed',
+    );
+  }
+
+  static Future<String?> _downloadToFile(
+    String urlStr,
+    File outFile, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final userAgent = 'PocketForge-Studio/$currentVersion';
+
+    if (Platform.isAndroid) {
+      final native = await PlatformBridge.nativeDownloadFile(
+        urlStr,
+        outFile.path,
+        userAgent: userAgent,
+        onProgress: onProgress,
+      );
+      if (native != null) {
+        return native.ok ? null : (native.error ?? 'Download error');
+      }
+    }
+
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final req = await client.getUrl(Uri.parse(urlStr));
-      req.headers.set('User-Agent', 'PocketForge-Studio/$currentVersion');
+      req.headers.set('User-Agent', userAgent);
       final res = await req.close().timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) {
-        return UpdateInstallResult(
-          ok: false,
-          errorMessage: 'HTTP ${res.statusCode}',
-        );
-      }
-
-      final cacheDir = await getTemporaryDirectory();
-      final outFile = File('${cacheDir.path}/PocketForge-v${info.version}.apk');
-      if (await outFile.exists()) {
-        await outFile.delete();
+        return 'HTTP ${res.statusCode}';
       }
       final sink = outFile.openWrite();
       final total = res.contentLength;
       int received = 0;
-
       await for (final chunk in res) {
         sink.add(chunk);
         received += chunk.length;
@@ -294,36 +389,33 @@ class UpdateService {
       }
       await sink.flush();
       await sink.close();
-
-      // Verify file size (> 1 MB) and ZIP/APK magic header (PK\x03\x04)
-      final fileLen = await outFile.length();
-      if (fileLen < 1000000) {
-        return UpdateInstallResult(
-          ok: false,
-          errorMessage: 'Downloaded file too small (${(fileLen / 1024).round()} KB)',
-        );
-      }
-      final raf = await outFile.open();
-      final header = await raf.read(4);
-      await raf.close();
-      if (header.length < 4 ||
-          header[0] != 0x50 ||
-          header[1] != 0x4B ||
-          header[2] != 0x03 ||
-          header[3] != 0x04) {
-        return const UpdateInstallResult(
-          ok: false,
-          errorMessage: 'Downloaded file is not a valid APK package',
-        );
-      }
-
-      onProgress?.call(1.0);
-      return await installDownloadedApk(outFile.path);
+      return null;
+    } on SocketException catch (e) {
+      return e.message.isNotEmpty ? e.message : 'SocketException';
     } catch (e) {
-      return UpdateInstallResult(ok: false, errorMessage: e.toString());
+      return e.toString();
     } finally {
       client.close(force: true);
     }
+  }
+
+  static Future<String?> _verifyApkFile(File file) async {
+    if (!await file.exists()) return 'APK file missing';
+    final fileLen = await file.length();
+    if (fileLen < 1000000) {
+      return 'Downloaded file too small (${(fileLen / 1024).round()} KB)';
+    }
+    final raf = await file.open();
+    final header = await raf.read(4);
+    await raf.close();
+    if (header.length < 4 ||
+        header[0] != 0x50 ||
+        header[1] != 0x4B ||
+        header[2] != 0x03 ||
+        header[3] != 0x04) {
+      return 'Downloaded file is not a valid APK package';
+    }
+    return null;
   }
 
   /// Launches Android's package installer for an already-downloaded APK,
