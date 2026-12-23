@@ -1,8 +1,8 @@
 {
-  "version": "0.3.6",
-  "versionCode": 9,
-  "title": "PocketForge Studio v0.3.6",
-  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.6.apk",
-  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.6",
-  "releaseNotes": "- Unified Project Resolution in Project Settings: removed per-scene resolution selection and dashed split-frame on World Canvas cards\n- Changing Project Resolution (Pixels/Tiles, Tile Size, Presets, Save Preset) automatically updates all Scenes uniformly\n- Added Shrink Warning Confirmation dialog when reducing size below original (warns about cropping tiles and moving/losing outer sprites)"
+  "version": "0.4.0",
+  "versionCode": 10,
+  "tag": "v0.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.4.0.apk",
+  "htmlUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.4.0",
+  "notes": "v0.4.0 — Thiết kế lại Scene Editor theo phong cách Godot + GB Studio:\n• Cây Layer & Object dạng ngăn kéo trượt ẩn bên phải (hiển thị Parallax, TileMap, ★ Player, Actors, Triggers, UI/HUD, Camera2D, Collisions)\n• Tách riêng chế độ Điều hướng (mặc định khi vào Scene) và chế độ Vẽ Map (tự mở bảng Tileset, dùng chung ngăn kéo Layer)\n• Bỏ viền thừa quanh Actor ở chế độ bình thường/Vẽ Map, chỉ hiện khung chọn khi ở chế độ Điều hướng\n• Collision mờ dịu kiểu Godot và luôn hiển thị trên canvas; hỗ trợ hình chữ nhật (W×H tuỳ chỉnh), hình tròn, dốc / và \\, tam giác △; loại bỏ Cầu thang / Bẫy / Một chiều\n• Camera2D tinh gọn còn 2 chế độ: Bám theo nhân vật và Static (tọa độ X, Y cụ thể)\n• Player là Actor đặc biệt kiểu GB Studio với trang Cấu hình Player riêng (Sprite, Animation, Collision, HP, Spawn) và mọi Actor đều có sẵn CollisionShape2D tuỳ chỉnh"
 }
