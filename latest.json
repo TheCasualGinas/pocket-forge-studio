@@ -1,8 +1,8 @@
 {
   "version": "0.4.0",
   "versionCode": 10,
-  "tag": "v0.4.0",
+  "title": "PocketForge Studio v0.4.0",
   "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.4.0.apk",
-  "htmlUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.4.0",
-  "notes": "v0.4.0 — Thiết kế lại Scene Editor theo phong cách Godot + GB Studio:\n• Cây Layer & Object dạng ngăn kéo trượt ẩn bên phải (hiển thị Parallax, TileMap, ★ Player, Actors, Triggers, UI/HUD, Camera2D, Collisions)\n• Tách riêng chế độ Điều hướng (mặc định khi vào Scene) và chế độ Vẽ Map (tự mở bảng Tileset, dùng chung ngăn kéo Layer)\n• Bỏ viền thừa quanh Actor ở chế độ bình thường/Vẽ Map, chỉ hiện khung chọn khi ở chế độ Điều hướng\n• Collision mờ dịu kiểu Godot và luôn hiển thị trên canvas; hỗ trợ hình chữ nhật (W×H tuỳ chỉnh), hình tròn, dốc / và \\, tam giác △; loại bỏ Cầu thang / Bẫy / Một chiều\n• Camera2D tinh gọn còn 2 chế độ: Bám theo nhân vật và Static (tọa độ X, Y cụ thể)\n• Player là Actor đặc biệt kiểu GB Studio với trang Cấu hình Player riêng (Sprite, Animation, Collision, HP, Spawn) và mọi Actor đều có sẵn CollisionShape2D tuỳ chỉnh"
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.4.0",
+  "releaseNotes": "- Godot + GB Studio Scene Editor overhaul:\n- Collapsible right-side Layer & Object Scene Tree drawer (Parallax BG, TileMap, ★ Player, Actors, Triggers, UI/HUD, Camera2D, Collisions) available in both Navigate & Paint modes\n- Separate Navigate/Select mode (default) and Paint mode (auto-opens loaded Tileset)\n- Removed Actor borders in normal/Paint mode; crisp selection box only in Navigate mode\n- Soft translucent Godot-style Collisions always visible on canvas (Rect custom WxH, Circle, Slope / & \\, Triangle △); removed Ladder/Hazard/One-Way\n- Simplified Camera2D with 2 modes: Follow Player & Static (X, Y)\n- Special GB Studio Player Actor with dedicated Player Inspector (Sprite, Animation, CollisionShape2D, HP, Spawn) and built-in CollisionShape2D for every Actor"
 }
