@@ -8,6 +8,7 @@ import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/models/palette.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/widgets/new_scene_dialog.dart';
+import 'package:pocket_forge/ui/widgets/view_size_dialog.dart';
 
 /// Truly infinite expandable World Canvas (no coordinate walls, smooth pinch-zoom 0.15x–3.0x):
 /// - Scene name sits cleanly above each Scene card
@@ -156,8 +157,26 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
             // Scene cards rendered in transformed screen space (true infinite coords!)
             for (final sc in proj.scenes) _buildPositionedSceneCard(proj, sc, s),
 
+            // Friendly prompt if all scenes were deleted
+            if (proj.scenes.isEmpty)
+              Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xDD171B2E),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFF343D5E)),
+                  ),
+                  child: Text(
+                    s.t('no_scenes_hint'),
+                    style: const TextStyle(fontSize: 13, color: Colors.white70),
+                  ),
+                ),
+              ),
+
             // Minimalist subtle hint top-center (fades out once a scene is selected)
-            if (selectedScene == null)
+            if (selectedScene == null && proj.scenes.isNotEmpty)
               Positioned(
                 top: 8,
                 left: 16,
@@ -183,35 +202,71 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 ),
               ),
 
-            // Compact zoom indicator / Fit-View button (bottom-left)
+            // Compact zoom indicator + View Size pill (bottom-left)
             Positioned(
               left: 12,
               bottom: selectedScene != null ? 72 : 14,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _fitAllScenes(viewport, proj.scenes),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xDD171B2E),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF343D5E)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.center_focus_strong,
-                          size: 14, color: Colors.white70),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${(_zoom * 100).round()}%',
-                        style: const TextStyle(
-                            fontSize: 11, color: Colors.white70),
+                    onTap: () => _fitAllScenes(viewport, proj.scenes),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xDD171B2E),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF343D5E)),
                       ),
-                    ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.center_focus_strong,
+                              size: 14, color: Colors.white70),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${(_zoom * 100).round()}%',
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => showViewSizeDialog(
+                      context: context,
+                      controller: widget.controller,
+                      strings: s,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xDD171B2E),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF343D5E)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.aspect_ratio,
+                              size: 14, color: Color(0xFF2CE8F5)),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${proj.resolutionWidth}×${proj.resolutionHeight}',
+                            style: const TextStyle(
+                                fontSize: 11, color: Color(0xFF2CE8F5)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -263,6 +318,7 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
         alignment: Alignment.topLeft,
         child: GestureDetector(
           onTap: () {
+            ScaffoldMessenger.of(context).clearSnackBars();
             setState(() => _selectedSceneId = sc.id);
             widget.controller.selectScene(sc.id);
           },
@@ -431,6 +487,17 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 color: const Color(0xFFFEE761),
                 onTap: () => widget.onOpenSceneDetail(sc, 2),
               ),
+              _DockActionBtn(
+                icon: Icons.photo_size_select_large,
+                label: s.t('size_short'),
+                color: const Color(0xFFFEAE34),
+                onTap: () => showResizeSceneDialog(
+                  context: context,
+                  controller: widget.controller,
+                  scene: sc,
+                  strings: s,
+                ),
+              ),
               PopupMenuButton<SceneType>(
                 tooltip: s.t('scene_type'),
                 color: const Color(0xFF1E243D),
@@ -451,38 +518,52 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                         ))
                     .toList(),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Row(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(Icons.sports_esports,
-                          size: 16, color: Color(0xFFD175B8)),
-                      const SizedBox(width: 4),
+                          size: 17, color: Color(0xFFD175B8)),
+                      const SizedBox(height: 2),
                       Text(
                         _genreShort(sc.sceneType),
                         style: const TextStyle(
-                            fontSize: 12, color: Color(0xFFD175B8)),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFD175B8),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              if (proj.scenes.length > 1)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline,
-                      size: 18, color: Colors.redAccent),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  onPressed: () {
-                    widget.controller.pushUndoSnapshot();
-                    proj.scenes.removeWhere((x) => x.id == sc.id);
-                    if (proj.startSceneId == sc.id && proj.scenes.isNotEmpty) {
-                      proj.startSceneId = proj.scenes.first.id;
-                    }
+              _DockActionBtn(
+                icon: Icons.delete_outline,
+                label: s.t('delete'),
+                color: Colors.redAccent,
+                onTap: () async {
+                  final deleted = await confirmAndDeleteScene(
+                    context: context,
+                    controller: widget.controller,
+                    project: proj,
+                    scene: sc,
+                    strings: s,
+                  );
+                  if (deleted && mounted) {
                     setState(() => _selectedSceneId = null);
-                    widget.controller.markDirty();
-                  },
-                ),
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        duration: const Duration(milliseconds: 2500),
+                        content: Text(s.t('scene_deleted')),
+                        action: SnackBarAction(
+                          label: 'Undo',
+                          onPressed: () => widget.controller.undo(),
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
             ],
           ),
         ),
@@ -526,16 +607,16 @@ class _DockActionBtn extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        child: Row(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 4),
+            Icon(icon, size: 17, color: color),
+            const SizedBox(height: 2),
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
                 color: color,
               ),

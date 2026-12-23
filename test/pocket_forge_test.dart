@@ -502,12 +502,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.project!.scenes.length, 5);
 
-      // Contextual Scene dock appears after creating/selecting scene: Map | Object | Events
+      // Contextual Scene dock appears after creating/selecting scene: Map | Object | Events | Cỡ | Xóa
       expect(find.text('Map'), findsOneWidget);
       expect(find.text('Object'), findsOneWidget);
       expect(find.text('Events'), findsOneWidget);
+      expect(find.text('Cỡ'), findsOneWidget);
+      expect(find.text('Xóa'), findsOneWidget);
 
-      // Enter Map mode and verify Landscape renders with zero overflow
+      // Change View Size via the bottom-left View Size pill -> select PICO-8 (128x128)
+      await tester.tap(find.text('256×144'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kích cỡ View (Màn hình game)'), findsOneWidget);
+      await tester.tap(find.text('PICO-8 (128×128)'));
+      await tester.pump();
+      await tester.tap(find.text('Xác nhận'));
+      await tester.pumpAndSettle();
+      expect(controller.project!.resolutionWidth, 128);
+      expect(controller.project!.resolutionHeight, 128);
+      expect(find.text('128×128'), findsOneWidget);
+
+      // Delete the newly created Scene via the contextual dock "Xóa" button
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xóa Scene'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+      await tester.pumpAndSettle();
+      expect(controller.project!.scenes.length, 4);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      // Select first scene to enter Map mode and verify Landscape renders with zero overflow
+      await tester.tap(find.text(controller.project!.scenes.first.name));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Map'));
       await tester.pump();
       tester.view.physicalSize = const Size(892, 412);

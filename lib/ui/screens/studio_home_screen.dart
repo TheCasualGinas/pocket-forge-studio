@@ -11,6 +11,7 @@ import 'package:pocket_forge/ui/screens/project_tab.dart';
 import 'package:pocket_forge/ui/screens/scene_editor_tab.dart';
 import 'package:pocket_forge/ui/screens/world_canvas_tab.dart';
 import 'package:pocket_forge/ui/widgets/update_dialog.dart';
+import 'package:pocket_forge/ui/widgets/view_size_dialog.dart';
 
 enum _StudioSection { world, sceneDetail, assets, projectSettings }
 
@@ -208,6 +209,8 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                           ? SceneEditTool.actor
                           : SceneEditTool.tile,
                       onJumpToEvents: () => setState(() => _sceneDetailMode = 2),
+                      onSceneDeleted: () =>
+                          setState(() => _section = _StudioSection.world),
                     ),
             ),
           ],
@@ -283,6 +286,13 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                           case 'assets':
                             setState(() => _section = _StudioSection.assets);
                             break;
+                          case 'view_size':
+                            await showViewSizeDialog(
+                              context: context,
+                              controller: widget.controller,
+                              strings: s,
+                            );
+                            break;
                           case 'settings':
                             setState(
                                 () => _section = _StudioSection.projectSettings);
@@ -311,6 +321,19 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                               const Icon(Icons.animation, size: 17),
                               const SizedBox(width: 8),
                               Text(s.t('tab_assets')),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'view_size',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.aspect_ratio,
+                                  size: 17, color: Color(0xFF2CE8F5)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${s.t('view_size')} (${proj.resolutionWidth}×${proj.resolutionHeight})',
+                              ),
                             ],
                           ),
                         ),
@@ -439,6 +462,12 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: () async {
+                      if (proj.scenes.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(s.t('need_scene_to_play'))),
+                        );
+                        return;
+                      }
                       await widget.controller.saveCurrentProject();
                       if (!context.mounted) return;
                       await Navigator.of(context).push(

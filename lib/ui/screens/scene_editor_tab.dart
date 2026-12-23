@@ -10,6 +10,7 @@ import 'package:pocket_forge/models/palette.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/widgets/sprite_preview.dart';
+import 'package:pocket_forge/ui/widgets/view_size_dialog.dart';
 
 enum SceneEditTool { tile, collision, actor, trigger, camera, erase }
 
@@ -19,6 +20,7 @@ class SceneEditorTab extends StatefulWidget {
   final EditorController controller;
   final AppStrings strings;
   final VoidCallback onJumpToEvents;
+  final VoidCallback? onSceneDeleted;
   final SceneEditTool initialTool;
 
   const SceneEditorTab({
@@ -26,6 +28,7 @@ class SceneEditorTab extends StatefulWidget {
     required this.controller,
     required this.strings,
     required this.onJumpToEvents,
+    this.onSceneDeleted,
     this.initialTool = SceneEditTool.tile,
   });
 
@@ -595,11 +598,26 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
           children: [
             Wrap(
               spacing: 6,
+              runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   '${s.t('camera_zoom')}: ${scene.camera.zoom.toStringAsFixed(2)}x',
                   style: const TextStyle(fontSize: 12, color: Color(0xFFFEE761)),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.aspect_ratio,
+                      size: 14, color: Color(0xFF2CE8F5)),
+                  label: Text(
+                    'View: ${proj.resolutionWidth}×${proj.resolutionHeight}',
+                    style:
+                        const TextStyle(fontSize: 11, color: Color(0xFF2CE8F5)),
+                  ),
+                  onPressed: () => showViewSizeDialog(
+                    context: context,
+                    controller: widget.controller,
+                    strings: s,
+                  ),
                 ),
                 ChoiceChip(
                   label: Text(s.t('cam_followPlayer'),
@@ -1248,9 +1266,6 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     GameScene scene,
     AppStrings s,
   ) async {
-    int widthVal = scene.widthTiles;
-    int heightVal = scene.heightTiles;
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1301,44 +1316,113 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                 },
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: widthVal.toString(),
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: s.t('width_tiles')),
-                      onChanged: (v) =>
-                          widthVal = (int.tryParse(v) ?? scene.widthTiles).clamp(8, 80),
-                    ),
+              // Scene Map Size (Tiles / Pixels / Tile Size / Presets)
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final ok = await showResizeSceneDialog(
+                    context: ctx,
+                    controller: widget.controller,
+                    scene: scene,
+                    strings: s,
+                  );
+                  if (ok) {
+                    setModalState(() {});
+                  }
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111526),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF343D5E)),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: heightVal.toString(),
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: s.t('height_tiles')),
-                      onChanged: (v) =>
-                          heightVal = (int.tryParse(v) ?? scene.heightTiles).clamp(6, 80),
-                    ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.photo_size_select_large,
+                          size: 18, color: Color(0xFFFEE761)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.t('resize_scene'),
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white60),
+                            ),
+                            Text(
+                              '${scene.widthTiles}×${scene.heightTiles} tiles (${scene.widthTiles * (scene.tileSize ?? proj.tileSize)}×${scene.heightTiles * (scene.tileSize ?? proj.tileSize)} px)',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFFEE761),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.edit, size: 17, color: Colors.white54),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      widget.controller.pushUndoSnapshot();
-                      scene.resize(widthVal, heightVal);
-                      widget.controller.markDirty();
-                      setModalState(() {});
-                    },
-                    child: const Text('Resize'),
-                  ),
-                ],
+                ),
               ),
               const Divider(height: 24),
               Text(s.t('camera_settings'),
                   style: const TextStyle(
                       color: Color(0xFFFEE761), fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
+              // View Size (Game Viewport / Camera Frame Resolution)
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final ok = await showViewSizeDialog(
+                    context: ctx,
+                    controller: widget.controller,
+                    strings: s,
+                  );
+                  if (ok) setModalState(() {});
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111526),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF343D5E)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.aspect_ratio,
+                          size: 18, color: Color(0xFF2CE8F5)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.t('view_size'),
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white60),
+                            ),
+                            Text(
+                              '${proj.resolutionWidth} × ${proj.resolutionHeight} px',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2CE8F5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.edit, size: 17, color: Colors.white54),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               DropdownButtonFormField<CameraMode>(
                 isExpanded: true,
                 initialValue: scene.camera.mode,
@@ -1423,6 +1507,34 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                   setModalState(() => scene.mechanics.allowTapInteract = v);
                   widget.controller.markDirty();
                 },
+              ),
+              const Divider(height: 24),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.redAccent,
+                  side: const BorderSide(color: Colors.redAccent),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: () async {
+                  final deleted = await confirmAndDeleteScene(
+                    context: ctx,
+                    controller: widget.controller,
+                    project: proj,
+                    scene: scene,
+                    strings: s,
+                  );
+                  if (deleted && ctx.mounted) {
+                    Navigator.of(ctx).pop();
+                    widget.onSceneDeleted?.call();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(s.t('scene_deleted'))),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: Text(s.t('delete_scene')),
               ),
             ],
           ),

@@ -295,5 +295,17 @@ class AppStrings extends ChangeNotifier {
     'install_downloaded': ('Cài đặt ngay (đã tải)', 'Install Downloaded APK'),
     'open_in_browser': ('Mở link tải trên trình duyệt', 'Download in Browser'),
     'app_update': ('Cập nhật ứng dụng', 'App Update'),
+
+    // v0.3.3 Delete Scene & View/Scene Size
+    'delete_scene': ('Xóa Scene', 'Delete Scene'),
+    'delete_scene_confirm': ('Bạn có chắc muốn xóa Scene', 'Delete scene'),
+    'scene_deleted': ('Đã xóa Scene (bấm Undo để hoàn tác)', 'Scene deleted (tap Undo to restore)'),
+    'no_scenes_hint': ('Chưa có Scene nào • Bấm + để tạo Scene mới', 'No scenes yet • Tap + to create a Scene'),
+    'need_scene_to_play': ('Hãy tạo ít nhất 1 Scene trước khi chạy thử', 'Create at least 1 Scene before playing'),
+    'view_size': ('Kích cỡ View (Màn hình game)', 'View Size (Game Viewport)'),
+    'view_size_hint': ('Độ phân giải khung hình camera khi chơi thử và xuất game.', 'Camera viewport resolution for playtest and exported HTML game.'),
+    'swap_orientation': ('Đổi ngang / dọc', 'Swap Landscape / Portrait'),
+    'resize_scene': ('Đổi kích cỡ Scene', 'Resize Scene'),
+    'size_short': ('Cỡ', 'Size'),
   };
 }

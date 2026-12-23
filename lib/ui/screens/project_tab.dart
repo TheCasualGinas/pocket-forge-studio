@@ -8,6 +8,7 @@ import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/services/update_service.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/widgets/update_dialog.dart';
+import 'package:pocket_forge/ui/widgets/view_size_dialog.dart';
 
 /// Project Manager, Resolution/HUD Settings, Variables/Flags, Backups, Auto-Update, and HTML/JSON Export.
 class ProjectTab extends StatelessWidget {
@@ -132,50 +133,76 @@ class ProjectTab extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: '${proj.resolutionWidth}x${proj.resolutionHeight}',
-                  decoration: InputDecoration(labelText: s.t('resolution')),
-                  items: const [
-                    DropdownMenuItem(
-                        value: '256x144',
-                        child: Text('256 × 144 (Retro 16:9)',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: '320x180',
-                        child: Text('320 × 180 (HD Pixel 16:9)',
-                            overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (v) {
-                    if (v == '320x180') {
-                      proj.resolutionWidth = 320;
-                      proj.resolutionHeight = 180;
-                    } else {
-                      proj.resolutionWidth = 256;
-                      proj.resolutionHeight = 144;
-                    }
-                    controller.markDirty();
-                  },
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => showViewSizeDialog(
+                    context: context,
+                    controller: controller,
+                    strings: s,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF141829),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF343D5E)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.aspect_ratio,
+                            size: 19, color: Color(0xFF2CE8F5)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.t('view_size'),
+                                style: const TextStyle(
+                                    fontSize: 11, color: Colors.white60),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${proj.resolutionWidth} × ${proj.resolutionHeight} px',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF2CE8F5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.edit,
+                            size: 17, color: Colors.white54),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: proj.scenes.any((sc) => sc.id == proj.startSceneId)
-                      ? proj.startSceneId
-                      : proj.scenes.first.id,
-                  decoration: InputDecoration(labelText: s.t('start_scene')),
-                  items: proj.scenes
-                      .map((sc) => DropdownMenuItem(
-                          value: sc.id,
-                          child: Text(sc.name, overflow: TextOverflow.ellipsis)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      proj.startSceneId = v;
-                      controller.markDirty();
-                    }
-                  },
-                ),
+                if (proj.scenes.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue:
+                        proj.scenes.any((sc) => sc.id == proj.startSceneId)
+                            ? proj.startSceneId
+                            : proj.scenes.first.id,
+                    decoration: InputDecoration(labelText: s.t('start_scene')),
+                    items: proj.scenes
+                        .map((sc) => DropdownMenuItem(
+                            value: sc.id,
+                            child:
+                                Text(sc.name, overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        proj.startSceneId = v;
+                        controller.markDirty();
+                      }
+                    },
+                  ),
+                ],
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   isExpanded: true,
