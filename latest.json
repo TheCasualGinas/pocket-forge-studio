@@ -1,8 +1,8 @@
 {
-  "version": "0.3.3",
-  "versionCode": 6,
-  "title": "PocketForge Studio v0.3.3",
-  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.3.apk",
-  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.3",
-  "releaseNotes": "- Added visible Delete Scene button (with confirmation & 1-tap Undo) on World Canvas contextual dock and inside Scene Settings\n- Added full View Size (Game Viewport) editor with Pixels/Tiles toggle, Portrait/Landscape swap, custom dimensions (64-1920px), and 8 built-in presets\n- Added Resize Scene button directly on World Canvas dock & Scene Settings (Pixels/Tiles, Tile Size, Presets)\n- Compact vertical icon+label dock buttons so all 6 scene actions fit cleanly on mobile screens without horizontal scrolling"
+  "version": "0.3.4",
+  "versionCode": 7,
+  "title": "PocketForge Studio v0.3.4",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.4.apk",
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.4",
+  "releaseNotes": "- Removed the lingering Undo SnackBar popup after deleting a Scene so the bottom action bar is never obscured (top Menu Bar Undo still restores deleted scenes anytime)"
 }
