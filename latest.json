@@ -1,8 +1,8 @@
 {
-  "version": "0.3.4",
-  "versionCode": 7,
-  "title": "PocketForge Studio v0.3.4",
-  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.4.apk",
-  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.4",
-  "releaseNotes": "- Removed the lingering Undo SnackBar popup after deleting a Scene so the bottom action bar is never obscured (top Menu Bar Undo still restores deleted scenes anytime)"
+  "version": "0.3.5",
+  "versionCode": 8,
+  "title": "PocketForge Studio v0.3.5",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.5.apk",
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.5",
+  "releaseNotes": "- Proportional World Canvas scene cards: Scene boxes now animate and resize faithfully to match their real pixel/tile dimensions & aspect ratio\n- Added subtle tile grid, pixel dimension badge, and live cyan dashed Camera View frame on every Scene card\n- Added 'Also resize active Scene to match View' toggle inside View Size dialog"
 }
