@@ -382,6 +382,32 @@ void main() {
       final html = HtmlExporter.generateStandaloneHtml(blank);
       expect(html, isNot(contains('</script> Game')));
     });
+
+    test('UpdateService parses latest.json CDN manifest and raw.githubusercontent release links', () {
+      final manifest = UpdateService.parseManifestJson({
+        'version': '0.3.1',
+        'title': 'PocketForge Studio v0.3.1',
+        'apkUrl':
+            'https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.1.apk',
+        'releaseNotes': 'Zero-rate-limit auto-update',
+      });
+      expect(manifest, isNotNull);
+      expect(manifest!.version, '0.3.1');
+      expect(manifest.apkUrl, endsWith('PocketForge-Studio-v0.3.1.apk'));
+      expect(UpdateService.isNewerVersion(manifest.version, '0.2.0'), true);
+      expect(UpdateService.isNewerVersion(manifest.version, '0.3.1'), false);
+
+      final webRelease = UpdateService.parseReleaseJson({
+        'tag_name': 'v0.4.0',
+        'body': '',
+      });
+      expect(webRelease, isNotNull);
+      expect(webRelease!.version, '0.4.0');
+      expect(
+        webRelease.apkUrl,
+        'https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.4.0.apk',
+      );
+    });
   });
 
   group('UI Widget Tests (Project Hub, Infinite World Canvas, Contextual Docks, New Scene Dialog)', () {

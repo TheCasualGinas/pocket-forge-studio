@@ -57,9 +57,54 @@ class MainActivity : FlutterActivity() {
                         result.success(installApkFile(path))
                     }
 
+                    "canRequestPackageInstalls" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            result.success(packageManager.canRequestPackageInstalls())
+                        } else {
+                            result.success(true)
+                        }
+                    }
+
+                    "requestInstallPackagesPermission" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            try {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(true)
+                        }
+                    }
+
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        result.success(openExternalUrl(url))
+                    }
+
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun openExternalUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun openFolderInFileManager(path: String): Boolean {
@@ -114,7 +159,7 @@ class MainActivity : FlutterActivity() {
 
     private fun installApkFile(apkPath: String): Boolean {
         val file = File(apkPath)
-        if (!file.exists()) return false
+        if (!file.exists() || file.length() < 100_000L) return false
         return try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {

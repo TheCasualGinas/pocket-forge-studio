@@ -5,9 +5,11 @@ import 'package:pocket_forge/data/demo_projects.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
+import 'package:pocket_forge/services/update_service.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
+import 'package:pocket_forge/ui/widgets/update_dialog.dart';
 
-/// Project Manager, Resolution/HUD Settings, Variables/Flags, Backups, and HTML/JSON Export.
+/// Project Manager, Resolution/HUD Settings, Variables/Flags, Backups, Auto-Update, and HTML/JSON Export.
 class ProjectTab extends StatelessWidget {
   final EditorController controller;
   final AppStrings strings;
@@ -29,7 +31,7 @@ class ProjectTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // Export, Share & Backups Section
+        // Export, Share, Backups & Auto-Update Section
         Card(
           color: const Color(0xFF1C2138),
           child: Padding(
@@ -70,14 +72,38 @@ class ProjectTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (onOpenBackups != null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: onOpenBackups,
-                    icon: const Icon(Icons.history, color: Color(0xFFFEE761)),
-                    label: Text(s.t('backups')),
-                  ),
-                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (onOpenBackups != null) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onOpenBackups,
+                          icon: const Icon(Icons.history,
+                              size: 18, color: Color(0xFFFEE761)),
+                          label: Text(s.t('backups'),
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => checkAndPromptUpdate(
+                          context,
+                          strings: s,
+                          onBeforeInstall: () => controller.saveCurrentProject(),
+                        ),
+                        icon: const Icon(Icons.system_update,
+                            size: 18, color: Color(0xFF63C74D)),
+                        label: Text(
+                          '${s.t('check_update')} (v${UpdateService.currentVersion})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

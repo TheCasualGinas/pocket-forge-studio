@@ -283,5 +283,17 @@ class AppStrings extends ChangeNotifier {
     'no_backups': ('Chưa có bản sao lưu nào.', 'No backups yet.'),
     'undo': ('Hoàn tác (Undo)', 'Undo'),
     'redo': ('Làm lại (Redo)', 'Redo'),
+
+    // v0.3.1 Enhanced Auto-Update
+    'update_check_failed': ('Không kiểm tra được cập nhật', 'Update check failed'),
+    'update_download_failed': ('Tải APK thất bại', 'APK download failed'),
+    'install_perm_needed': (
+      'Cần bật quyền "Cài đặt ứng dụng không xác định" cho PocketForge Studio rồi bấm Cài đặt ngay.',
+      'Enable "Install unknown apps" permission for PocketForge Studio, then tap Install Now.'
+    ),
+    'grant_install_perm': ('Bật quyền cài APK', 'Allow APK Install'),
+    'install_downloaded': ('Cài đặt ngay (đã tải)', 'Install Downloaded APK'),
+    'open_in_browser': ('Mở link tải trên trình duyệt', 'Download in Browser'),
+    'app_update': ('Cập nhật ứng dụng', 'App Update'),
   };
 }

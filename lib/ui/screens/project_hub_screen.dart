@@ -10,6 +10,7 @@ import 'package:pocket_forge/services/project_storage.dart';
 import 'package:pocket_forge/services/update_service.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/screens/studio_home_screen.dart';
+import 'package:pocket_forge/ui/widgets/update_dialog.dart';
 
 /// App Startup Hub: Empty Project, New Project, Divider, Recent Projects list,
 /// Open in Folder, Android All-Files Storage setup, and In-App GitHub Auto-Update.
@@ -53,132 +54,25 @@ class _ProjectHubScreenState extends State<ProjectHubScreen> {
   Future<void> _checkUpdate({bool silent = false}) async {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
-    final info = await UpdateService.checkForUpdate();
+    final res = await checkAndPromptUpdate(
+      context,
+      strings: widget.strings,
+      onBeforeInstall: () => widget.controller.saveCurrentProject(),
+      silent: silent,
+    );
     if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
-      _availableUpdate = info;
+      _availableUpdate = res.hasUpdate ? res.info : null;
     });
-    if (info != null && !silent) {
-      await _showUpdateDialog(info);
-    } else if (info == null && !silent) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-              '${widget.strings.t('up_to_date')} (v${UpdateService.currentVersion})'),
-        ),
-      );
-    }
   }
 
   Future<void> _showUpdateDialog(UpdateInfo info) async {
-    final s = widget.strings;
-    double? downloadProgress;
-    bool installing = false;
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: !installing,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          backgroundColor: const Color(0xFF171B2E),
-          title: Row(
-            children: [
-              const Icon(Icons.system_update, color: Color(0xFF63C74D)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${s.t('update_available')} (v${info.version})',
-                  style: const TextStyle(fontSize: 16),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'v${UpdateService.currentVersion} → v${info.version}',
-                  style: const TextStyle(
-                      color: Color(0xFF2CE8F5), fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF111526),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF3E8948)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.verified_user,
-                          size: 18, color: Color(0xFF63C74D)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          s.t('update_safe_note'),
-                          style: const TextStyle(fontSize: 12, color: Colors.white70),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (info.releaseNotes.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    info.releaseNotes.length > 400
-                        ? '${info.releaseNotes.substring(0, 400)}...'
-                        : info.releaseNotes,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
-                  ),
-                ],
-                if (downloadProgress != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '${s.t('downloading_apk')} ${(downloadProgress! * 100).round()}%',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFFEE761)),
-                  ),
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(value: downloadProgress),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: installing ? null : () => Navigator.of(ctx).pop(),
-              child: Text(s.t('cancel')),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF3E8948),
-              ),
-              onPressed: installing || info.apkUrl == null
-                  ? null
-                  : () async {
-                      setD(() {
-                        installing = true;
-                        downloadProgress = 0.0;
-                      });
-                      await widget.controller.saveCurrentProject();
-                      final ok = await UpdateService.downloadAndInstall(
-                        info,
-                        onProgress: (p) => setD(() => downloadProgress = p),
-                      );
-                      if (ctx.mounted) {
-                        setD(() => installing = false);
-                        if (ok) Navigator.of(ctx).pop();
-                      }
-                    },
-              icon: const Icon(Icons.download),
-              label: Text(s.t('update_now')),
-            ),
-          ],
-        ),
-      ),
+    await showAppUpdateDialog(
+      context,
+      strings: widget.strings,
+      info: info,
+      onBeforeInstall: () => widget.controller.saveCurrentProject(),
     );
   }
 

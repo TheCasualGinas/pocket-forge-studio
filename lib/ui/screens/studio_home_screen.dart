@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pocket_forge/l10n/app_strings.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/services/project_storage.dart';
+import 'package:pocket_forge/services/update_service.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 import 'package:pocket_forge/ui/screens/assets_editor_tab.dart';
 import 'package:pocket_forge/ui/screens/event_editor_tab.dart';
@@ -9,6 +10,7 @@ import 'package:pocket_forge/ui/screens/playtest_screen.dart';
 import 'package:pocket_forge/ui/screens/project_tab.dart';
 import 'package:pocket_forge/ui/screens/scene_editor_tab.dart';
 import 'package:pocket_forge/ui/screens/world_canvas_tab.dart';
+import 'package:pocket_forge/ui/widgets/update_dialog.dart';
 
 enum _StudioSection { world, sceneDetail, assets, projectSettings }
 
@@ -288,6 +290,14 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                           case 'backups':
                             await _showBackupsDialog(context, s);
                             break;
+                          case 'update':
+                            await checkAndPromptUpdate(
+                              context,
+                              strings: s,
+                              onBeforeInstall: () =>
+                                  widget.controller.saveCurrentProject(),
+                            );
+                            break;
                           case 'lang':
                             s.toggle();
                             break;
@@ -321,6 +331,19 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                               const Icon(Icons.history, size: 17),
                               const SizedBox(width: 8),
                               Text(s.t('backups')),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'update',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.system_update,
+                                  size: 17, color: Color(0xFF63C74D)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${s.t('check_update')} (v${UpdateService.currentVersion})',
+                              ),
                             ],
                           ),
                         ),
