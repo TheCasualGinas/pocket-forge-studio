@@ -39,6 +39,7 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
   int _selectedCollision = CollisionType.solid;
   double _editorScale = 2.0;
   bool _panMode = false;
+  bool _paletteOpen = false; // Contextual: only expands when user taps a tool!
   bool _snapshotTakenForDrag = false;
 
   @override
@@ -52,6 +53,7 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTool != widget.initialTool) {
       _tool = widget.initialTool;
+      _paletteOpen = false;
     }
   }
 
@@ -65,66 +67,48 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     final tileset = proj.findTileset(scene.tilesetId);
     final activeLayer = widget.controller.currentLayer;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isLandscape = constraints.maxWidth > constraints.maxHeight &&
-            constraints.maxWidth > 620;
-        if (isLandscape) {
-          return Row(
+    return Column(
+      children: [
+        _buildSceneHeader(context, proj, scene, activeLayer, s),
+        Expanded(
+          child: Stack(
             children: [
-              Expanded(
+              Positioned.fill(
+                child: _buildMapCanvas(context, proj, scene, tileset),
+              ),
+              // Contextual floating tool strip + expandable palette at bottom
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 8,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _buildSceneHeader(context, proj, scene, activeLayer, s),
-                    Expanded(child: _buildMapCanvas(context, proj, scene, tileset)),
+                    if (_paletteOpen)
+                      Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxHeight: 132),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xF0161A2D),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF343D5E)),
+                        ),
+                        child: SingleChildScrollView(
+                          child:
+                              _buildToolPalette(context, proj, scene, tileset, s),
+                        ),
+                      ),
+                    _buildToolSelector(s, compact: true),
                   ],
                 ),
               ),
-              SizedBox(
-                width: 265,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF161A2D),
-                    border: Border(left: BorderSide(color: Color(0xFF2B3352))),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildToolSelector(s, compact: true),
-                      const Divider(height: 1),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(8),
-                          child: _buildToolPalette(context, proj, scene, tileset, s),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ],
-          );
-        }
-
-        // Portrait layout
-        return Column(
-          children: [
-            _buildSceneHeader(context, proj, scene, activeLayer, s),
-            _buildToolSelector(s),
-            Expanded(child: _buildMapCanvas(context, proj, scene, tileset)),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 155),
-              decoration: const BoxDecoration(
-                color: Color(0xFF161A2D),
-                border: Border(top: BorderSide(color: Color(0xFF2B3352))),
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                child: _buildToolPalette(context, proj, scene, tileset, s),
-              ),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
@@ -258,28 +242,68 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
       (SceneEditTool.camera, Icons.videocam, s.t('tool_camera')),
       (SceneEditTool.erase, Icons.cleaning_services, s.t('tool_erase')),
     ];
-    return Container(
-      color: const Color(0xFF131728),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: items.map((item) {
-            final selected = _tool == item.$1 && !_panMode;
-            return Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                avatar: Icon(item.$2, size: 15),
-                label: Text(item.$3, style: TextStyle(fontSize: compact ? 11 : 12)),
-                selected: selected,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() {
-                  _tool = item.$1;
-                  _panMode = false;
-                }),
-              ),
-            );
-          }).toList(),
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xEE141829),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFF343D5E)),
+          boxShadow: const [
+            BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3)),
+          ],
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: items.map((item) {
+              final selected = _tool == item.$1 && !_panMode;
+              return Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(9),
+                  onTap: () => setState(() {
+                    if (_tool == item.$1 && !_panMode) {
+                      _paletteOpen = !_paletteOpen;
+                    } else {
+                      _tool = item.$1;
+                      _panMode = false;
+                      _paletteOpen = item.$1 != SceneEditTool.erase;
+                    }
+                  }),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFF0077B6)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(item.$2,
+                            size: 15,
+                            color: selected ? Colors.white : Colors.white70),
+                        if (selected) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            item.$3,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ),
     );
@@ -291,7 +315,8 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     GameScene scene,
     TilesetAsset? tileset,
   ) {
-    final cellPx = proj.tileSize * _editorScale;
+    final effectiveTs = scene.tileSize ?? proj.tileSize;
+    final cellPx = effectiveTs * _editorScale;
     final mapW = scene.widthTiles * cellPx;
     final mapH = scene.heightTiles * cellPx;
 
@@ -332,16 +357,16 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
     );
 
     return Container(
-      color: const Color(0xFF0C0E18),
+      color: const Color(0xFF0A0C14),
       child: InteractiveViewer(
         constrained: false,
-        boundaryMargin: const EdgeInsets.all(60),
-        minScale: 0.6,
-        maxScale: 3.0,
+        boundaryMargin: const EdgeInsets.all(double.infinity),
+        minScale: 0.25,
+        maxScale: 4.0,
         panEnabled: _panMode,
         scaleEnabled: _panMode,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(32),
           child: paintedMap,
         ),
       ),

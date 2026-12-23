@@ -407,6 +407,7 @@ class GameScene {
   double worldY;
   int widthTiles;
   int heightTiles;
+  int? tileSize; // Optional per-scene tile pixel size (e.g. 8, 16, 24, 32); falls back to project.tileSize
   String tilesetId;
   int backgroundColorIndex;
   String? backgroundPngBase64;
@@ -430,6 +431,7 @@ class GameScene {
     this.worldY = 80,
     this.widthTiles = 20,
     this.heightTiles = 12,
+    this.tileSize,
     required this.tilesetId,
     this.backgroundColorIndex = 0,
     this.backgroundPngBase64,
@@ -602,6 +604,7 @@ class GameScene {
         'worldY': worldY,
         'widthTiles': widthTiles,
         'heightTiles': heightTiles,
+        'tileSize': tileSize,
         'tilesetId': tilesetId,
         'backgroundColorIndex': backgroundColorIndex,
         'backgroundPngBase64': backgroundPngBase64,
@@ -643,6 +646,7 @@ class GameScene {
       worldY: (json['worldY'] as num?)?.toDouble() ?? (60.0 + (indexFallback ~/ 3) * 220.0),
       widthTiles: w,
       heightTiles: h,
+      tileSize: (json['tileSize'] as num?)?.toInt(),
       tilesetId: json['tilesetId'] as String? ?? 'ts_main',
       backgroundColorIndex: (json['backgroundColorIndex'] as num?)?.toInt() ?? 0,
       backgroundPngBase64: json['backgroundPngBase64'] as String?,
@@ -681,6 +685,7 @@ class GameScene {
         worldY: worldY,
         widthTiles: widthTiles,
         heightTiles: heightTiles,
+        tileSize: tileSize,
         tilesetId: tilesetId,
         backgroundColorIndex: backgroundColorIndex,
         backgroundPngBase64: backgroundPngBase64,

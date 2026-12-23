@@ -22,7 +22,7 @@ class UpdateInfo {
 /// Checks GitHub Releases for newer PocketForge Studio versions, downloads the APK
 /// with progress reporting, and triggers Android's package installer without touching user projects.
 class UpdateService {
-  static const String currentVersion = '0.2.0';
+  static const String currentVersion = '0.3.0';
   static const String repoOwner = 'TheCasualGinas';
   static const String repoName = 'pocket-forge-studio';
 

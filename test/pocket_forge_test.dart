@@ -9,6 +9,7 @@ import 'package:pocket_forge/models/game_event.dart';
 import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
+import 'package:pocket_forge/models/scene_preset.dart';
 import 'package:pocket_forge/services/html_exporter.dart';
 import 'package:pocket_forge/services/project_storage.dart';
 import 'package:pocket_forge/services/update_service.dart';
@@ -297,6 +298,85 @@ void main() {
       expect(parsed.apkUrl, endsWith('PocketForge-Studio-v0.3.0.apk'));
     });
 
+    test('SceneSizePreset converts Pixels/Tiles accurately and persists custom presets', () async {
+      final pxPreset = const SceneSizePreset(
+        id: 'p1',
+        name: 'Custom 320x180',
+        usePixels: true,
+        width: 320,
+        height: 180,
+        tileSize: 16,
+      );
+      expect(pxPreset.widthTiles, 20);
+      expect(pxPreset.heightTiles, 12);
+
+      final tilePreset = const SceneSizePreset(
+        id: 'p2',
+        name: 'Custom 10x8',
+        usePixels: false,
+        width: 10,
+        height: 8,
+        tileSize: 24,
+      );
+      expect(tilePreset.widthPixels, 240);
+      expect(tilePreset.heightPixels, 192);
+
+      final tempDir = await Directory.systemTemp.createTemp('pocket_forge_preset_');
+      try {
+        final storage = ProjectStorage(baseDirProvider: () async => tempDir);
+        await storage.saveCustomScenePresets([pxPreset, tilePreset]);
+        final loaded = await storage.loadCustomScenePresets();
+        expect(loaded.length, 2);
+        expect(loaded[1].tileSize, 24);
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('EditorController supports Undo/Redo, Auto-Save, and Rolling Backup restore', () async {
+      final tempDir = await Directory.systemTemp.createTemp('pocket_forge_bak_');
+      try {
+        final storage = ProjectStorage(baseDirProvider: () async => tempDir);
+        final ctrl = EditorController(
+          storage: storage,
+          enableImageCache: false,
+          enableAutoSave: true,
+        );
+        await ctrl.initialize();
+        final origName = ctrl.project!.name;
+        await ctrl.saveCurrentProject(forceBackup: true);
+
+        // Mutate with undo snapshot -> Undo -> Redo
+        ctrl.pushUndoSnapshot();
+        ctrl.project!.name = 'Renamed v0.3';
+        ctrl.markDirty();
+        expect(ctrl.canUndo, true);
+
+        await ctrl.undo();
+        expect(ctrl.project!.name, origName);
+        expect(ctrl.canRedo, true);
+
+        await ctrl.redo();
+        expect(ctrl.project!.name, 'Renamed v0.3');
+
+        // Wait for debounced auto-save to flush to disk
+        await Future<void>.delayed(const Duration(milliseconds: 750));
+        expect(ctrl.isSaving, false);
+        final reloaded = await storage.loadAllProjects();
+        expect(reloaded.first.name, 'Renamed v0.3');
+
+        // Restore original backup snapshot
+        final backups = await ctrl.listCurrentProjectBackups();
+        expect(backups.isNotEmpty, true);
+        final ok = await ctrl.restoreBackup(backups.last);
+        expect(ok, true);
+        expect(ctrl.project!.name, origName);
+        ctrl.dispose();
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
     test('HtmlExporter escapes script closing tags cleanly', () {
       final blank = DemoProjects.createBlankProject(name: 'Test </script> Game');
       final html = HtmlExporter.generateStandaloneHtml(blank);
@@ -304,7 +384,7 @@ void main() {
     });
   });
 
-  group('UI Widget Tests (Project Hub, World Canvas, Portrait/Landscape, VI/EN)', () {
+  group('UI Widget Tests (Project Hub, Infinite World Canvas, Contextual Docks, New Scene Dialog)', () {
     testWidgets('ProjectHubScreen displays Empty Project, New Project, Divider, and existing projects',
         (tester) async {
       final tempDir = Directory.systemTemp.createTempSync('pocket_forge_hub_');
@@ -315,6 +395,7 @@ void main() {
       final controller = EditorController(
         storage: storage,
         enableImageCache: false,
+        enableAutoSave: false,
       );
       final strings = AppStrings(initialLang: AppLang.vi);
       await tester.runAsync(() => controller.initialize());
@@ -345,7 +426,7 @@ void main() {
       expect(find.text('Mở trong thư mục'), findsWidgets);
     });
 
-    testWidgets('StudioHomeScreen renders GB World Canvas, enters Scene modes, switches VI/EN & Landscape',
+    testWidgets('Minimalist StudioHomeScreen renders single top bar, infinite World Canvas, contextual Scene dock & New Scene popup',
         (tester) async {
       final tempDir = Directory.systemTemp.createTempSync('pocket_forge_ui_');
       addTearDown(() {
@@ -355,6 +436,7 @@ void main() {
       final controller = EditorController(
         storage: storage,
         enableImageCache: false,
+        enableAutoSave: false,
       );
       final strings = AppStrings(initialLang: AppLang.vi);
       await tester.runAsync(() => controller.initialize());
@@ -375,32 +457,36 @@ void main() {
       );
       await tester.pump();
 
-      // Main View is GB Studio World Canvas!
+      // Main View has single top bar (no NavigationBar clutter!) and infinite WorldCanvasTab
       expect(find.byType(WorldCanvasTab), findsOneWidget);
-      expect(find.text('VI'), findsOneWidget);
-      expect(find.text('CHƠI'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byIcon(Icons.menu), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
 
-      // Toggle to English
-      await tester.tap(find.text('VI'));
-      await tester.pump();
-      expect(find.text('EN'), findsOneWidget);
-      expect(find.text('PLAY'), findsOneWidget);
+      // Tap "+" button -> opens New Scene popup with required Name, Tiles/Pixels toggle, and Save Preset
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+      expect(find.text('Tạo Scene mới'), findsOneWidget);
+      expect(find.text('Tiles'), findsOneWidget);
+      expect(find.text('Pixels'), findsOneWidget);
+      expect(find.text('Lưu Preset'), findsOneWidget);
 
-      // Navigate tabs: Events -> Assets (with Fonts tab!) -> Project
-      await tester.tap(find.text('Events'));
-      await tester.pump();
-      await tester.tap(find.text('Assets'));
-      await tester.pump();
-      expect(find.text('Fonts'), findsOneWidget);
-      await tester.tap(find.text('Project'));
-      await tester.pump();
-      expect(find.text('Export .HTML Game'), findsOneWidget);
+      // Confirm creating the new Scene
+      await tester.tap(find.text('Xác nhận'));
+      await tester.pumpAndSettle();
+      expect(controller.project!.scenes.length, 5);
 
-      // Rotate to Landscape and verify NavigationRail renders cleanly with zero overflow
+      // Contextual Scene dock appears after creating/selecting scene: Map | Object | Events
+      expect(find.text('Map'), findsOneWidget);
+      expect(find.text('Object'), findsOneWidget);
+      expect(find.text('Events'), findsOneWidget);
+
+      // Enter Map mode and verify Landscape renders with zero overflow
+      await tester.tap(find.text('Map'));
+      await tester.pump();
       tester.view.physicalSize = const Size(892, 412);
       await tester.pump();
-      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
     });
   });
 }

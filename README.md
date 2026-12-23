@@ -4,7 +4,7 @@ A mobile-first retro 2D game maker for Android inspired by **GB Studio** and **P
 
 ## Download Android APK
 
-- **[Download PocketForge-Studio-v0.2.0.apk (Android 7.0+)](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.2.0.apk)**
+- **[Download PocketForge-Studio-v0.3.0.apk (Android 7.0+)](https://github.com/TheCasualGinas/pocket-forge-studio/raw/apk-releases/PocketForge-Studio-v0.3.0.apk)**
 
 ## Features
 

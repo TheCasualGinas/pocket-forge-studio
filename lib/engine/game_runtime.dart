@@ -196,7 +196,7 @@ class GameRuntime extends ChangeNotifier {
     reset(initialSceneId: initialSceneId);
   }
 
-  int get tileSize => project.tileSize;
+  int get tileSize => currentScene.tileSize ?? project.tileSize;
   bool get isScriptBusy =>
       _scriptStack.isNotEmpty ||
       activeDialogue != null ||

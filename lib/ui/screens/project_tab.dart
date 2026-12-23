@@ -7,15 +7,17 @@ import 'package:pocket_forge/models/game_project.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/state/editor_controller.dart';
 
-/// Project Manager, Resolution/HUD Settings, Variables/Flags, and HTML/JSON Export.
+/// Project Manager, Resolution/HUD Settings, Variables/Flags, Backups, and HTML/JSON Export.
 class ProjectTab extends StatelessWidget {
   final EditorController controller;
   final AppStrings strings;
+  final VoidCallback? onOpenBackups;
 
   const ProjectTab({
     super.key,
     required this.controller,
     required this.strings,
+    this.onOpenBackups,
   });
 
   @override
@@ -27,7 +29,7 @@ class ProjectTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // Export & Share Section
+        // Export, Share & Backups Section
         Card(
           color: const Color(0xFF1C2138),
           child: Padding(
@@ -68,6 +70,14 @@ class ProjectTab extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (onOpenBackups != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: onOpenBackups,
+                    icon: const Icon(Icons.history, color: Color(0xFFFEE761)),
+                    label: Text(s.t('backups')),
+                  ),
+                ],
               ],
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:pocket_forge/data/demo_projects.dart';
 import 'package:pocket_forge/engine/pixel_image_cache.dart';
 import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_project.dart';
+import 'package:pocket_forge/models/scene_preset.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
 import 'package:pocket_forge/services/html_exporter.dart';
 import 'package:pocket_forge/services/platform_bridge.dart';
@@ -378,6 +379,98 @@ class ProjectStorage {
     return syncedCount;
   }
 
+  /// Creates a timestamped backup inside `<projectFolder>/backups/` (keeping latest 15 backups).
+  Future<File> createBackupSnapshot(GameProject project) async {
+    final dir = await ensureProjectFolders(project);
+    final backupsDir = Directory('${dir.path}/backups');
+    if (!await backupsDir.exists()) await backupsDir.create(recursive: true);
+
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp =
+        '${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}${two(now.second)}_${now.millisecond.toString().padLeft(3, '0')}';
+    final file = File('${backupsDir.path}/backup_$stamp.json');
+    await file.writeAsString(project.toPrettyJson());
+
+    // Trim oldest backups beyond 15 snapshots
+    final all = backupsDir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.json'))
+        .toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    if (all.length > 15) {
+      for (final old in all.sublist(15)) {
+        try {
+          await old.delete();
+        } catch (_) {}
+      }
+    }
+    return file;
+  }
+
+  Future<List<ProjectBackupInfo>> listBackups(GameProject project) async {
+    final dir = await ensureProjectFolders(project);
+    final backupsDir = Directory('${dir.path}/backups');
+    if (!await backupsDir.exists()) return [];
+    final files = backupsDir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.json'))
+        .toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+
+    final result = <ProjectBackupInfo>[];
+    for (final f in files) {
+      final stat = await f.stat();
+      result.add(ProjectBackupInfo(
+        fileName: f.uri.pathSegments.last,
+        path: f.path,
+        modifiedAt: stat.modified,
+        sizeBytes: stat.size,
+      ));
+    }
+    return result;
+  }
+
+  Future<GameProject?> loadBackup(
+    ProjectBackupInfo backup, {
+    String? folderPath,
+  }) async {
+    try {
+      final raw = await File(backup.path).readAsString();
+      final proj = GameProject.fromJsonString(raw);
+      proj.folderPath = folderPath;
+      return proj;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Loads user-saved custom Scene size presets from `<Root>/_scene_presets.json`.
+  Future<List<SceneSizePreset>> loadCustomScenePresets() async {
+    try {
+      final root = await resolveRootDir();
+      final file = File('${root.path}/_scene_presets.json');
+      if (!await file.exists()) return [];
+      final raw = await file.readAsString();
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(SceneSizePreset.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveCustomScenePresets(List<SceneSizePreset> presets) async {
+    final root = await resolveRootDir();
+    final file = File('${root.path}/_scene_presets.json');
+    final data = presets.where((p) => !p.isBuiltin).map((p) => p.toJson()).toList();
+    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
+  }
+
   Future<File> exportHtmlFile(GameProject project) async {
     final dir = await _exportsDir();
     final slug = _safeSlug(project.name.isEmpty ? project.id : project.name);
@@ -412,4 +505,18 @@ class ProjectStorage {
         .replaceAll(RegExp(r'^_|_$'), '');
     return cleaned.isEmpty ? 'game' : cleaned;
   }
+}
+
+class ProjectBackupInfo {
+  final String fileName;
+  final String path;
+  final DateTime modifiedAt;
+  final int sizeBytes;
+
+  const ProjectBackupInfo({
+    required this.fileName,
+    required this.path,
+    required this.modifiedAt,
+    required this.sizeBytes,
+  });
 }
