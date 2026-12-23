@@ -1,6 +1,9 @@
+import 'package:pocket_forge/models/collision_shape.dart';
 import 'package:pocket_forge/models/game_event.dart';
 import 'package:pocket_forge/models/game_layer.dart';
 import 'package:pocket_forge/models/game_variable.dart';
+
+export 'package:pocket_forge/models/collision_shape.dart';
 
 enum SceneType {
   topDown,
@@ -212,6 +215,7 @@ class GameActor {
   int y; // tile Y
   String facing; // down, up, left, right
   bool solid;
+  EntityCollider collider;
   bool visible;
   bool isEnemy;
   int maxHp;
@@ -238,6 +242,7 @@ class GameActor {
     required this.y,
     this.facing = 'down',
     this.solid = true,
+    EntityCollider? collider,
     this.visible = true,
     this.isEnemy = false,
     this.maxHp = 3,
@@ -252,7 +257,8 @@ class GameActor {
     List<GameEvent>? onHitEvents,
     List<GameEvent>? onDefeatEvents,
     List<GameEvent>? onUpdateEvents,
-  })  : localVariables = localVariables ?? GameVariable.defaultLocalSet(),
+  })  : collider = collider ?? EntityCollider(enabled: solid),
+        localVariables = localVariables ?? GameVariable.defaultLocalSet(),
         onInitEvents = onInitEvents ?? [],
         onInteractEvents = onInteractEvents ?? [],
         onTouchEvents = onTouchEvents ?? [],
@@ -268,6 +274,7 @@ class GameActor {
         'y': y,
         'facing': facing,
         'solid': solid,
+        'collider': collider.toJson(),
         'visible': visible,
         'isEnemy': isEnemy,
         'maxHp': maxHp,
@@ -284,36 +291,43 @@ class GameActor {
         'onUpdateEvents': onUpdateEvents.map((e) => e.toJson()).toList(),
       };
 
-  factory GameActor.fromJson(Map<String, dynamic> json) => GameActor(
-        id: json['id'] as String? ?? 'actor_0',
-        name: json['name'] as String? ?? 'Actor',
-        spriteId: json['spriteId'] as String? ?? '',
-        x: (json['x'] as num?)?.toInt() ?? 1,
-        y: (json['y'] as num?)?.toInt() ?? 1,
-        facing: json['facing'] as String? ?? 'down',
-        solid: json['solid'] as bool? ?? true,
-        visible: json['visible'] as bool? ?? true,
-        isEnemy: json['isEnemy'] as bool? ?? false,
-        maxHp: (json['maxHp'] as num?)?.toInt() ?? 3,
-        contactDamage: (json['contactDamage'] as num?)?.toInt() ?? 0,
-        behavior: ActorBehavior.values.firstWhere(
-          (e) => e.name == (json['behavior'] as String? ?? 'none'),
-          orElse: () => ActorBehavior.none,
-        ),
-        behaviorSpeed: (json['behaviorSpeed'] as num?)?.toDouble() ?? 32,
-        behaviorRange: (json['behaviorRange'] as num?)?.toInt() ?? 4,
-        localVariables: json['localVariables'] != null
-            ? (json['localVariables'] as List<dynamic>)
-                .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
-                .toList()
-            : GameVariable.defaultLocalSet(),
-        onInitEvents: _parseEvents(json['onInitEvents']),
-        onInteractEvents: _parseEvents(json['onInteractEvents']),
-        onTouchEvents: _parseEvents(json['onTouchEvents']),
-        onHitEvents: _parseEvents(json['onHitEvents']),
-        onDefeatEvents: _parseEvents(json['onDefeatEvents']),
-        onUpdateEvents: _parseEvents(json['onUpdateEvents']),
-      );
+  factory GameActor.fromJson(Map<String, dynamic> json) {
+    final isSolid = json['solid'] as bool? ?? true;
+    final parsedCollider = json['collider'] != null
+        ? EntityCollider.fromJson(json['collider'] as Map<String, dynamic>)
+        : EntityCollider(enabled: isSolid);
+    return GameActor(
+      id: json['id'] as String? ?? 'actor_0',
+      name: json['name'] as String? ?? 'Actor',
+      spriteId: json['spriteId'] as String? ?? '',
+      x: (json['x'] as num?)?.toInt() ?? 1,
+      y: (json['y'] as num?)?.toInt() ?? 1,
+      facing: json['facing'] as String? ?? 'down',
+      solid: isSolid,
+      collider: parsedCollider,
+      visible: json['visible'] as bool? ?? true,
+      isEnemy: json['isEnemy'] as bool? ?? false,
+      maxHp: (json['maxHp'] as num?)?.toInt() ?? 3,
+      contactDamage: (json['contactDamage'] as num?)?.toInt() ?? 0,
+      behavior: ActorBehavior.values.firstWhere(
+        (e) => e.name == (json['behavior'] as String? ?? 'none'),
+        orElse: () => ActorBehavior.none,
+      ),
+      behaviorSpeed: (json['behaviorSpeed'] as num?)?.toDouble() ?? 32,
+      behaviorRange: (json['behaviorRange'] as num?)?.toInt() ?? 4,
+      localVariables: json['localVariables'] != null
+          ? (json['localVariables'] as List<dynamic>)
+              .map((v) => GameVariable.fromJson(v as Map<String, dynamic>))
+              .toList()
+          : GameVariable.defaultLocalSet(),
+      onInitEvents: _parseEvents(json['onInitEvents']),
+      onInteractEvents: _parseEvents(json['onInteractEvents']),
+      onTouchEvents: _parseEvents(json['onTouchEvents']),
+      onHitEvents: _parseEvents(json['onHitEvents']),
+      onDefeatEvents: _parseEvents(json['onDefeatEvents']),
+      onUpdateEvents: _parseEvents(json['onUpdateEvents']),
+    );
+  }
 
   GameActor clone() => GameActor(
         id: id,
@@ -323,6 +337,7 @@ class GameActor {
         y: y,
         facing: facing,
         solid: solid,
+        collider: collider.clone(),
         visible: visible,
         isEnemy: isEnemy,
         maxHp: maxHp,
@@ -413,6 +428,7 @@ class GameScene {
   String? backgroundPngBase64;
   List<int> tiles; // Legacy primary tile buffer (kept synced with primary tile layer)
   List<int> collisions;
+  List<SceneCollisionZone> collisionShapes;
   List<SceneLayer> layers;
   SceneType sceneType;
   SceneMechanics mechanics;
@@ -437,6 +453,7 @@ class GameScene {
     this.backgroundPngBase64,
     List<int>? tiles,
     List<int>? collisions,
+    List<SceneCollisionZone>? collisionShapes,
     List<SceneLayer>? layers,
     this.sceneType = SceneType.topDown,
     SceneMechanics? mechanics,
@@ -449,6 +466,7 @@ class GameScene {
     List<GameEvent>? onButtonEvents,
   })  : tiles = tiles ?? List<int>.filled(widthTiles * heightTiles, 0),
         collisions = collisions ?? List<int>.filled(widthTiles * heightTiles, 0),
+        collisionShapes = collisionShapes ?? [],
         layers = layers ?? [],
         mechanics = mechanics ?? SceneMechanics.forSceneType(sceneType),
         camera = camera ?? SceneCameraConfig(),
@@ -610,6 +628,7 @@ class GameScene {
         'backgroundPngBase64': backgroundPngBase64,
         'tiles': primaryTileLayer?.tiles ?? tiles,
         'collisions': collisions,
+        'collisionShapes': collisionShapes.map((c) => c.toJson()).toList(),
         'layers': layers.map((l) => l.toJson()).toList(),
         'sceneType': sceneType.name,
         'mechanics': mechanics.toJson(),
@@ -635,6 +654,10 @@ class GameScene {
     final rawCols = (json['collisions'] as List<dynamic>? ?? [])
         .map((e) => (e as num).toInt())
         .toList();
+    final parsedShapes = (json['collisionShapes'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(SceneCollisionZone.fromJson)
+        .toList();
     final parsedLayers = (json['layers'] as List<dynamic>? ?? [])
         .map((l) => SceneLayer.fromJson(l as Map<String, dynamic>))
         .toList();
@@ -653,6 +676,7 @@ class GameScene {
       tiles: rawTiles.length == w * h ? rawTiles : List<int>.filled(w * h, 0),
       collisions:
           rawCols.length == w * h ? rawCols : List<int>.filled(w * h, 0),
+      collisionShapes: parsedShapes,
       layers: parsedLayers,
       sceneType: st,
       mechanics: json['mechanics'] != null
@@ -691,6 +715,7 @@ class GameScene {
         backgroundPngBase64: backgroundPngBase64,
         tiles: List<int>.from(tiles),
         collisions: List<int>.from(collisions),
+        collisionShapes: collisionShapes.map((c) => c.clone()).toList(),
         layers: layers.map((l) => l.clone()).toList(),
         sceneType: sceneType,
         mechanics: mechanics.clone(),

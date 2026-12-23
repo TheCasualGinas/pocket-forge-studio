@@ -377,11 +377,43 @@ canvas.addEventListener('pointerdown', e => {
 
 function colAt(tx, ty){ if (tx < 0 || ty < 0 || tx >= scene.widthTiles || ty >= scene.heightTiles) return 1; return scene.collisions[ty * scene.widthTiles + tx] || 0; }
 function overlap(ax,ay,aw,ah,bx,by,bw,bh){ return ax < bx+bw && ax+aw > bx && ay < by+bh && ay+ah > by; }
+function rectHitsShape(rx,ry,rw,rh,shape,sx,sy,sw,sh){
+  if (!overlap(rx,ry,rw,rh,sx,sy,sw,sh)) return false;
+  if (!shape || shape === 'rect') return true;
+  if (shape === 'circle') {
+    const cx = sx + sw * 0.5, cy = sy + sh * 0.5, r = Math.min(sw, sh) * 0.5;
+    const kx = Math.max(rx, Math.min(rx + rw, cx)), ky = Math.max(ry, Math.min(ry + rh, cy));
+    return (cx - kx)*(cx - kx) + (cy - ky)*(cy - ky) < r * r;
+  }
+  if (shape === 'slopeLeft') {
+    const t = Math.max(0, Math.min(1, (rx + rw - sx) / sw));
+    return (ry + rh) > sy + sh * (1 - t) + 0.5;
+  }
+  if (shape === 'slopeRight') {
+    const t = Math.max(0, Math.min(1, (rx - sx) / sw));
+    return (ry + rh) > sy + sh * t + 0.5;
+  }
+  if (shape === 'triangleUp') {
+    const mid = sx + sw * 0.5, px = Math.max(sx, Math.min(sx + sw, rx + rw * 0.5));
+    return (ry + rh) > sy + sh * (Math.abs(px - mid) / (sw * 0.5)) + 0.5;
+  }
+  return true;
+}
 function hitsSolid(x,y,w,h){
   for (let ty = Math.floor(y/TS); ty <= Math.floor((y+h-0.1)/TS); ty++)
     for (let tx = Math.floor(x/TS); tx <= Math.floor((x+w-0.1)/TS); tx++)
       if (colAt(tx,ty) === 1) return true;
-  for (const a of actors) if (a.visible && a.def.solid && overlap(x,y,w,h,a.x+2,a.y+2,TS-4,TS-4)) return true;
+  for (const z of (scene.collisionShapes || [])) {
+    if (rectHitsShape(x,y,w,h,z.shape,z.x,z.y,z.width,z.height)) return true;
+  }
+  for (const a of actors) {
+    if (!a.visible || !a.def.solid) continue;
+    const c = a.def.collider || { enabled: true, shape: 'rect', width: TS-4, height: TS-4, offsetX: 0, offsetY: 0 };
+    if (c.enabled === false) continue;
+    const ax = a.x + (TS - c.width) * 0.5 + (c.offsetX || 0);
+    const ay = a.y + (TS - c.height) * 0.5 + (c.offsetY || 0);
+    if (rectHitsShape(x,y,w,h,c.shape,ax,ay,c.width,c.height)) return true;
+  }
   return false;
 }
 function damagePlayer(amt){
@@ -421,31 +453,45 @@ function update(dt){
   player.animTime += dt;
 
   const mech = scene.mechanics || {};
+  const pc = PROJECT.playerCollider || { enabled: true, width: TS - 4, height: TS - 4, offsetX: 0, offsetY: 0 };
+  const pColOn = pc.enabled !== false;
+  const pW = Math.max(4, Math.min(TS * 2, pc.width || (TS - 4)));
+  const pH = Math.max(4, Math.min(TS * 2, pc.height || (TS - 4)));
+  const pOx = (TS - pW) * 0.5 + (pc.offsetX || 0);
+  const pOy = (TS - pH) * 0.5 + (pc.offsetY || 0);
   let mx = (input.right?1:0) - (input.left?1:0), my = (input.down?1:0) - (input.up?1:0);
   if (mech.movementMode === 'fourDir') {
     if (mx && my) { mx *= 0.707; my *= 0.707; }
     if (Math.abs(mx) > Math.abs(my)) player.facing = mx > 0 ? 'right' : 'left'; else if (my) player.facing = my > 0 ? 'down' : 'up';
     player.vx = mx * (mech.moveSpeed || 72); player.vy = my * (mech.moveSpeed || 72);
-    if (!hitsSolid(player.x + player.vx*dt + 2, player.y + 2, TS-4, TS-4)) player.x += player.vx*dt;
-    if (!hitsSolid(player.x + 2, player.y + player.vy*dt + 2, TS-4, TS-4)) player.y += player.vy*dt;
+    if (!pColOn || !hitsSolid(player.x + player.vx*dt + pOx, player.y + pOy, pW, pH)) player.x += player.vx*dt;
+    if (!pColOn || !hitsSolid(player.x + pOx, player.y + player.vy*dt + pOy, pW, pH)) player.y += player.vy*dt;
   } else if (mech.movementMode === 'sideScroll') {
     if (mx) player.facing = mx > 0 ? 'right' : 'left';
     player.vx = mx * (mech.moveSpeed || 76);
     const onLad = colAt(Math.floor((player.x+TS/2)/TS), Math.floor((player.y+TS/2)/TS)) === 2;
     if (onLad && (input.up || input.down)) player.onLadder = true; else if (!onLad) player.onLadder = false;
     player.vy = player.onLadder ? my * 64 : Math.min(320, player.vy + (mech.gravity || 480) * dt);
-    if (!hitsSolid(player.x + player.vx*dt + 2, player.y + 2, TS-4, TS-4)) player.x += player.vx*dt;
+    if (!pColOn || !hitsSolid(player.x + player.vx*dt + pOx, player.y + pOy, pW, pH)) {
+      player.x += player.vx*dt;
+    } else if (player.vx !== 0) {
+      for (let st = 1; st <= 6; st++) {
+        if (!hitsSolid(player.x + player.vx*dt + pOx, player.y - st + pOy, pW, pH)) {
+          player.x += player.vx*dt; player.y -= st; player.onGround = true; break;
+        }
+      }
+    }
     player.onGround = false; const ny = player.y + player.vy * dt; let landedOneWay = false;
-    if (player.vy >= 0 && !input.down) {
-      const oldB = player.y + TS - 2, newB = ny + TS - 2, ft = Math.floor(newB / TS), top = ft * TS;
+    if (pColOn && player.vy >= 0 && !input.down) {
+      const oldB = player.y + pOy + pH, newB = ny + pOy + pH, ft = Math.floor(newB / TS), top = ft * TS;
       if (oldB <= top + 2.5 && newB >= top) {
-        for (let tx = Math.floor((player.x+2)/TS); tx <= Math.floor((player.x+TS-2.1)/TS); tx++) {
-          if (colAt(tx, ft) === 4) { player.y = top - (TS - 2); player.vy = 0; player.onGround = true; landedOneWay = true; break; }
+        for (let tx = Math.floor((player.x+pOx)/TS); tx <= Math.floor((player.x+pOx+pW-0.1)/TS); tx++) {
+          if (colAt(tx, ft) === 4) { player.y = top - (pOy + pH); player.vy = 0; player.onGround = true; landedOneWay = true; break; }
         }
       }
     }
     if (!landedOneWay) {
-      if (!hitsSolid(player.x + 2, ny + 2, TS-4, TS-4)) player.y = ny; else { if (player.vy > 0) player.onGround = true; player.vy = 0; }
+      if (!pColOn || !hitsSolid(player.x + pOx, ny + pOy, pW, pH)) player.y = ny; else { if (player.vy > 0) player.onGround = true; player.vy = 0; }
     }
   }
   if (colAt(Math.floor((player.x+TS/2)/TS), Math.floor((player.y+TS*0.7)/TS)) === 3) damagePlayer(1);

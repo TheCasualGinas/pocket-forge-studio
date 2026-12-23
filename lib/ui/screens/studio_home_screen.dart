@@ -162,7 +162,7 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
       case _StudioSection.sceneDetail:
         return Column(
           children: [
-            // Ultra-compact contextual mode switcher inside Scene: Map | Object | Events
+            // Clean Godot + Photoshop mode switcher: Navigate (default) | Paint | Events
             Container(
               height: 40,
               color: const Color(0xFF121626),
@@ -170,18 +170,18 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
               child: Row(
                 children: [
                   _ModeTabPill(
-                    icon: Icons.layers,
-                    label: s.t('mode_map'),
+                    icon: Icons.near_me,
+                    label: s.t('mode_navigate'),
                     selected: _sceneDetailMode == 0,
-                    color: const Color(0xFF2CE8F5),
+                    color: const Color(0xFF63C74D),
                     onTap: () => setState(() => _sceneDetailMode = 0),
                   ),
                   const SizedBox(width: 6),
                   _ModeTabPill(
-                    icon: Icons.person_pin_circle,
-                    label: s.t('mode_objects'),
+                    icon: Icons.brush,
+                    label: s.t('mode_paint'),
                     selected: _sceneDetailMode == 1,
-                    color: const Color(0xFF63C74D),
+                    color: const Color(0xFF2CE8F5),
                     onTap: () => setState(() => _sceneDetailMode = 1),
                   ),
                   const SizedBox(width: 6),
@@ -204,9 +204,9 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                   : SceneEditorTab(
                       controller: widget.controller,
                       strings: s,
-                      initialTool: _sceneDetailMode == 1
-                          ? SceneEditTool.actor
-                          : SceneEditTool.tile,
+                      workMode: _sceneDetailMode == 1
+                          ? SceneWorkMode.paint
+                          : SceneWorkMode.navigate,
                       onJumpToEvents: () => setState(() => _sceneDetailMode = 2),
                       onSceneDeleted: () =>
                           setState(() => _section = _StudioSection.world),

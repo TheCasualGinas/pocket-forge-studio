@@ -489,15 +489,15 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _DockActionBtn(
-                icon: Icons.layers,
-                label: 'Map',
-                color: const Color(0xFF2CE8F5),
+                icon: Icons.near_me,
+                label: 'Object',
+                color: const Color(0xFF63C74D),
                 onTap: () => widget.onOpenSceneDetail(sc, 0),
               ),
               _DockActionBtn(
-                icon: Icons.person_pin_circle,
-                label: 'Object',
-                color: const Color(0xFF63C74D),
+                icon: Icons.brush,
+                label: 'Map',
+                color: const Color(0xFF2CE8F5),
                 onTap: () => widget.onOpenSceneDetail(sc, 1),
               ),
               _DockActionBtn(

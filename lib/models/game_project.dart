@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'package:pocket_forge/models/collision_shape.dart';
 import 'package:pocket_forge/models/game_scene.dart';
 import 'package:pocket_forge/models/game_variable.dart';
 import 'package:pocket_forge/models/palette.dart';
 import 'package:pocket_forge/models/sprite_asset.dart';
 
+export 'package:pocket_forge/models/collision_shape.dart';
 export 'package:pocket_forge/models/game_variable.dart';
 
 class HudConfig {
@@ -43,12 +45,14 @@ class GameProject {
   String id;
   String name;
   int updatedAtMs;
-  int resolutionWidth; // 256 or 320
-  int resolutionHeight; // 144 or 180
-  int tileSize; // 16 or 8
+  int resolutionWidth;
+  int resolutionHeight;
+  int tileSize;
   List<int> palette;
   String startSceneId;
   String playerSpriteId;
+  String playerDefaultAnim;
+  EntityCollider playerCollider;
   int playerStartX;
   int playerStartY;
   int playerMaxHp;
@@ -75,6 +79,8 @@ class GameProject {
     List<int>? palette,
     required this.startSceneId,
     required this.playerSpriteId,
+    this.playerDefaultAnim = 'idle_down',
+    EntityCollider? playerCollider,
     this.playerStartX = 2,
     this.playerStartY = 2,
     this.playerMaxHp = 5,
@@ -89,6 +95,7 @@ class GameProject {
     this.folderPath,
   })  : updatedAtMs = updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
         palette = palette ?? List<int>.from(RetroPalette.default32),
+        playerCollider = playerCollider ?? EntityCollider(),
         hud = hud ?? HudConfig(),
         variables = variables ?? [],
         sprites = sprites ?? [],
@@ -145,6 +152,8 @@ class GameProject {
         'palette': palette,
         'startSceneId': startSceneId,
         'playerSpriteId': playerSpriteId,
+        'playerDefaultAnim': playerDefaultAnim,
+        'playerCollider': playerCollider.toJson(),
         'playerStartX': playerStartX,
         'playerStartY': playerStartY,
         'playerMaxHp': playerMaxHp,
@@ -201,6 +210,10 @@ class GameProject {
       startSceneId: json['startSceneId'] as String? ??
           (scenes.isNotEmpty ? scenes.first.id : 'scene_1'),
       playerSpriteId: json['playerSpriteId'] as String? ?? 'spr_hero',
+      playerDefaultAnim: json['playerDefaultAnim'] as String? ?? 'idle_down',
+      playerCollider: EntityCollider.fromJson(
+        json['playerCollider'] as Map<String, dynamic>?,
+      ),
       playerStartX: (json['playerStartX'] as num?)?.toInt() ?? 2,
       playerStartY: (json['playerStartY'] as num?)?.toInt() ?? 2,
       playerMaxHp: (json['playerMaxHp'] as num?)?.toInt() ?? 5,

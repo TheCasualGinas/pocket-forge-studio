@@ -538,16 +538,104 @@ void main() {
       expect(controller.project!.scenes.first.widthTiles, 16);
       expect(controller.project!.scenes.first.heightTiles, 16);
 
-      // Return to World Canvas, enter Map mode, verify Landscape renders with zero overflow
+      // Return to World Canvas, open Scene in Navigate mode (default), verify Right Scene Tree, Player Inspector, Collisions, Camera & Paint mode
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
       await tester.tap(find.text(controller.project!.scenes.first.name));
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(find.text('Map'));
-      await tester.pump();
+      await tester.tap(find.text('Object'));
+      await tester.pumpAndSettle();
+
+      // Default Navigate mode shows bottom Select/Player/Actor/Trigger/Collision/Camera tools
+      expect(find.text('Điều hướng'), findsOneWidget);
+      expect(find.text('Vẽ Map'), findsOneWidget);
+      expect(find.text('Player'), findsOneWidget);
+      expect(find.text('Collision'), findsOneWidget);
+
+      // Open Right-Side Collapsible Scene Tree Drawer -> shows Layers + special Player + Camera2D
+      await tester.tap(find.byIcon(Icons.layers));
+      await tester.pumpAndSettle();
+      expect(find.text('Cây Layer & Object'), findsOneWidget);
+      expect(find.text('Camera2D'), findsOneWidget);
+      // Close drawer
+      await tester.tap(find.byIcon(Icons.chevron_right).first);
+      await tester.pumpAndSettle();
+
+      // Open Collision tray -> verify Rect/Circle/Slope/Triangle shapes and NO Ladder/Hazard
+      await tester.tap(find.text('Collision'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chữ nhật'), findsOneWidget);
+      expect(find.text('Tròn'), findsOneWidget);
+      expect(find.text('Dốc /'), findsOneWidget);
+      expect(find.text('Tam giác △'), findsOneWidget);
+      expect(find.text('Cầu thang'), findsNothing);
+
+      // Open Camera tray -> verify ONLY 2 options (Follow Player & Static X, Y)
+      await tester.tap(find.text('Camera'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bám theo nhân vật'), findsOneWidget);
+      expect(find.text('Static (Tọa độ X, Y)'), findsOneWidget);
+      expect(find.text('Bám theo Actor'), findsNothing);
+
+      // Open Player Inspector sheet
+      await tester.tap(find.text('Player'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cấu hình Player'), findsOneWidget);
+      expect(find.text('Collision (Va chạm)'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Cấu hình Player'))).pop();
+      await tester.pumpAndSettle();
+
+      // Switch to dedicated Paint Mode (Vẽ Map) and test Landscape zero overflow
+      await tester.tap(find.text('Vẽ Map'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tileset'), findsOneWidget);
       tester.view.physicalSize = const Size(892, 412);
       await tester.pump();
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    });
+
+    test('CollisionShape2D (circle, slope, custom playerCollider) physics & JSON roundtrip', () {
+      final proj = DemoProjects.createEmptyProject(name: 'Physics Shapes');
+      proj.playerStartX = 2;
+      proj.playerStartY = 2;
+      proj.playerCollider = EntityCollider(
+        enabled: true,
+        shape: CollisionShapeKind.rect,
+        width: 10,
+        height: 10,
+      );
+      final sc = proj.scenes.first;
+      // Place a Circle collision directly to the right of Player (tile 3, 2)
+      sc.collisionShapes.add(
+        SceneCollisionZone(
+          id: 'col_circle_1',
+          shape: CollisionShapeKind.circle,
+          x: 48,
+          y: 32,
+          width: 16,
+          height: 16,
+        ),
+      );
+      // JSON roundtrip preserves playerCollider and collisionShapes
+      final round = GameProject.fromJsonString(proj.toPrettyJson());
+      expect(round.playerCollider.width, 10);
+      expect(round.scenes.first.collisionShapes.length, 1);
+      expect(round.scenes.first.collisionShapes.first.shape, CollisionShapeKind.circle);
+
+      // Runtime blocks Player from walking through the Circle collision
+      final rt = GameRuntime(project: round);
+      rt.inputRight = true;
+      for (int i = 0; i < 40; i++) {
+        rt.update(1 / 60);
+      }
+      expect(rt.playerX, lessThan(48.0));
+
+      // Disabling playerCollider lets Player walk straight through
+      round.playerCollider.enabled = false;
+      for (int i = 0; i < 40; i++) {
+        rt.update(1 / 60);
+      }
+      expect(rt.playerX, greaterThan(48.0));
     });
   });
 }

@@ -687,14 +687,30 @@ class GameRuntime extends ChangeNotifier {
     double dy, {
     required bool isPlatformer,
   }) {
-    final margin = 2.0;
-    final boxW = tileSize - margin * 2;
-    final boxH = tileSize - margin * 2;
+    final pc = project.playerCollider;
+    final boxW = pc.width.clamp(4.0, tileSize * 2.0);
+    final boxH = pc.height.clamp(4.0, tileSize * 2.0);
+    final offX = (tileSize - boxW) * 0.5 + pc.offsetX;
+    final offY = (tileSize - boxH) * 0.5 + pc.offsetY;
+    final colEnabled = pc.enabled;
 
-    // Horizontal step
+    // Horizontal step (with smooth slope climb support in Platformer mode)
     final nextX = playerX + dx;
-    if (!_collidesSolid(nextX + margin, playerY + margin, boxW, boxH)) {
+    if (!colEnabled || !_collidesSolid(nextX + offX, playerY + offY, boxW, boxH)) {
       playerX = nextX;
+    } else if (isPlatformer && dx != 0) {
+      // Try stepping up along a slope up to 6px smoothly
+      bool climbed = false;
+      for (double step = 1.0; step <= 6.0; step += 1.0) {
+        if (!_collidesSolid(nextX + offX, playerY - step + offY, boxW, boxH)) {
+          playerX = nextX;
+          playerY -= step;
+          playerOnGround = true;
+          climbed = true;
+          break;
+        }
+      }
+      if (!climbed) playerVx = 0;
     } else {
       playerVx = 0;
     }
@@ -702,21 +718,21 @@ class GameRuntime extends ChangeNotifier {
     // Vertical step
     final nextY = playerY + dy;
     playerOnGround = false;
-    final hitsSolid = _collidesSolid(playerX + margin, nextY + margin, boxW, boxH);
+    final hitsSolid =
+        colEnabled && _collidesSolid(playerX + offX, nextY + offY, boxW, boxH);
     bool hitsOneWay = false;
-    if (isPlatformer && dy >= 0 && !inputDown) {
-      // Check one-way platform crossing from above
-      final oldBottom = playerY + tileSize - margin;
-      final newBottom = nextY + tileSize - margin;
-      final leftTile = ((playerX + margin) / tileSize).floor();
-      final rightTile = ((playerX + margin + boxW - 0.1) / tileSize).floor();
+    if (colEnabled && isPlatformer && dy >= 0 && !inputDown) {
+      final oldBottom = playerY + offY + boxH;
+      final newBottom = nextY + offY + boxH;
+      final leftTile = ((playerX + offX) / tileSize).floor();
+      final rightTile = ((playerX + offX + boxW - 0.1) / tileSize).floor();
       final footTile = (newBottom / tileSize).floor();
       final platformTop = footTile * tileSize.toDouble();
       if (oldBottom <= platformTop + 2.5 && newBottom >= platformTop) {
         for (int tx = leftTile; tx <= rightTile; tx++) {
           if (currentScene.collisionAt(tx, footTile) == CollisionType.oneWay) {
             hitsOneWay = true;
-            playerY = platformTop - (tileSize - margin);
+            playerY = platformTop - (offY + boxH);
             playerVy = 0;
             playerOnGround = true;
             break;
@@ -754,14 +770,70 @@ class GameRuntime extends ChangeNotifier {
         }
       }
     }
-    // Check solid actors
+
+    // Check Godot-style custom SceneCollisionZones (rect, circle, slopeLeft, slopeRight, triangleUp)
+    for (final z in currentScene.collisionShapes) {
+      if (_rectHitsShape(x, y, w, h, z.shape, z.x, z.y, z.width, z.height)) {
+        return true;
+      }
+    }
+
+    // Check solid actors using each Actor's built-in EntityCollider
     for (final a in actors) {
-      if (!a.visible || !a.def.solid) continue;
-      if (_rectsOverlap(x, y, w, h, a.x + 2, a.y + 2, tileSize - 4, tileSize - 4)) {
+      if (!a.visible) continue;
+      final c = a.def.collider;
+      if (!c.enabled || !a.def.solid) continue;
+      final ax = c.leftAt(a.x, tileSize);
+      final ay = c.topAt(a.y, tileSize);
+      if (_rectHitsShape(x, y, w, h, c.shape, ax, ay, c.width, c.height)) {
         return true;
       }
     }
     return false;
+  }
+
+  bool _rectHitsShape(
+    double rx,
+    double ry,
+    double rw,
+    double rh,
+    CollisionShapeKind shape,
+    double sx,
+    double sy,
+    double sw,
+    double sh,
+  ) {
+    if (!_rectsOverlap(rx, ry, rw, rh, sx, sy, sw, sh)) return false;
+    switch (shape) {
+      case CollisionShapeKind.rect:
+        return true;
+      case CollisionShapeKind.circle:
+        final cx = sx + sw * 0.5;
+        final cy = sy + sh * 0.5;
+        final radius = min(sw, sh) * 0.5;
+        final closestX = cx.clamp(rx, rx + rw);
+        final closestY = cy.clamp(ry, ry + rh);
+        final ddx = cx - closestX;
+        final ddy = cy - closestY;
+        return (ddx * ddx + ddy * ddy) < (radius * radius);
+      case CollisionShapeKind.slopeLeft:
+        // Solid triangle on bottom-right: (sx, sy+sh) -> (sx+sw, sy) -> (sx+sw, sy+sh)
+        final t = ((rx + rw - sx) / sw).clamp(0.0, 1.0);
+        final surfaceY = sy + sh * (1.0 - t);
+        return (ry + rh) > surfaceY + 0.5;
+      case CollisionShapeKind.slopeRight:
+        // Solid triangle on bottom-left: (sx, sy) -> (sx+sw, sy+sh) -> (sx, sy+sh)
+        final t = ((rx - sx) / sw).clamp(0.0, 1.0);
+        final surfaceY = sy + sh * t;
+        return (ry + rh) > surfaceY + 0.5;
+      case CollisionShapeKind.triangleUp:
+        // Apex at top-center (sx + sw/2, sy), base at bottom (sx..sx+sw, sy+sh)
+        final midX = sx + sw * 0.5;
+        final probeX = (rx + rw * 0.5).clamp(sx, sx + sw);
+        final distFromMid = (probeX - midX).abs() / (sw * 0.5);
+        final surfaceY = sy + sh * distFromMid;
+        return (ry + rh) > surfaceY + 0.5;
+    }
   }
 
   void _updateActors(double dt) {
