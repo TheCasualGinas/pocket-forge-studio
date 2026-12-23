@@ -1526,11 +1526,6 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                   if (deleted && ctx.mounted) {
                     Navigator.of(ctx).pop();
                     widget.onSceneDeleted?.call();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(s.t('scene_deleted'))),
-                      );
-                    }
                   }
                 },
                 icon: const Icon(Icons.delete_outline),

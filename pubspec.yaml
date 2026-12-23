@@ -1,7 +1,7 @@
 name: pocket_forge
 description: "PocketForge Studio — Mobile-first retro 2D game maker for Android"
 publish_to: 'none'
-version: 0.3.3+6
+version: 0.3.4+7
 
 environment:
   sdk: ^3.14.0

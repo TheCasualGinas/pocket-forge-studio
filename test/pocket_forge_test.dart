@@ -528,13 +528,11 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
       await tester.pumpAndSettle();
       expect(controller.project!.scenes.length, 4);
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
 
       // Select first scene to enter Map mode and verify Landscape renders with zero overflow
       await tester.tap(find.text(controller.project!.scenes.first.name));
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Map'));
       await tester.pump();
       tester.view.physicalSize = const Size(892, 412);

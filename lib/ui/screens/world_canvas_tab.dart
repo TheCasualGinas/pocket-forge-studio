@@ -551,16 +551,6 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                   );
                   if (deleted && mounted) {
                     setState(() => _selectedSceneId = null);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        duration: const Duration(milliseconds: 2500),
-                        content: Text(s.t('scene_deleted')),
-                        action: SnackBarAction(
-                          label: 'Undo',
-                          onPressed: () => widget.controller.undo(),
-                        ),
-                      ),
-                    );
                   }
                 },
               ),

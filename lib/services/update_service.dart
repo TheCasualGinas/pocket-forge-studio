@@ -54,7 +54,7 @@ class UpdateInstallResult {
 /// tiers (GitHub Raw CDN -> jsDelivr Cloudflare CDN -> GitHub Web JSON -> GitHub API),
 /// downloads & verifies the APK, checks Android install permission, and triggers the installer.
 class UpdateService {
-  static const String currentVersion = '0.3.3';
+  static const String currentVersion = '0.3.4';
   static const String repoOwner = 'TheCasualGinas';
   static const String repoName = 'pocket-forge-studio';
 
