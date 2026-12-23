@@ -32,9 +32,33 @@ class WorldCanvasTab extends StatefulWidget {
 }
 
 class _WorldCanvasTabState extends State<WorldCanvasTab> {
-  static const double _cardW = 200;
-  static const double _cardPreviewH = 114;
   static const double _labelH = 24;
+
+  static Size _scenePreviewSize(GameProject proj, GameScene sc) {
+    final ts = sc.tileSize ?? proj.tileSize;
+    final pxW = (sc.widthTiles * ts).toDouble();
+    final pxH = (sc.heightTiles * ts).toDouble();
+    double w = pxW * 0.65;
+    double h = pxH * 0.65;
+    const double minW = 104.0;
+    const double minH = 68.0;
+    const double maxSide = 420.0;
+    final maxDim = max(w, h);
+    if (maxDim > maxSide) {
+      final k = maxSide / maxDim;
+      w *= k;
+      h *= k;
+    }
+    if (w < minW) {
+      final k = minW / w;
+      w *= k;
+      h = (h * k).clamp(minH, maxSide);
+    }
+    if (h < minH) {
+      h = minH;
+    }
+    return Size(w, h);
+  }
 
   // Infinite camera state: screenPos = worldPos * _zoom + _pan
   Offset _pan = const Offset(24, 56);
@@ -50,15 +74,17 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
   String? _draggingSceneId;
   Offset _dragLastGlobal = Offset.zero;
 
-  void _fitAllScenes(Size viewport, List<GameScene> scenes) {
+  void _fitAllScenes(Size viewport, GameProject proj) {
+    final scenes = proj.scenes;
     if (scenes.isEmpty || viewport.isEmpty) return;
     double minX = double.infinity, minY = double.infinity;
     double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
     for (final s in scenes) {
+      final sz = _scenePreviewSize(proj, s);
       minX = min(minX, s.worldX);
       minY = min(minY, s.worldY);
-      maxX = max(maxX, s.worldX + _cardW);
-      maxY = max(maxY, s.worldY + _labelH + _cardPreviewH);
+      maxX = max(maxX, s.worldX + sz.width);
+      maxY = max(maxY, s.worldY + _labelH + sz.height);
     }
     final contentW = (maxX - minX).clamp(180.0, 10000.0);
     final contentH = (maxY - minY).clamp(140.0, 10000.0);
@@ -79,8 +105,8 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
 
   Future<void> _openCreateScenePopup(Size viewport, GameProject proj) async {
     // Spawn new scene centered in the currently visible viewport area
-    final centerWorldX = ((viewport.width * 0.5 - _pan.dx) / _zoom) - _cardW * 0.5;
-    final centerWorldY = ((viewport.height * 0.5 - _pan.dy) / _zoom) - _cardPreviewH * 0.5;
+    final centerWorldX = ((viewport.width * 0.5 - _pan.dx) / _zoom) - 100;
+    final centerWorldY = ((viewport.height * 0.5 - _pan.dy) / _zoom) - 60;
 
     final created = await showNewSceneDialog(
       context: context,
@@ -144,11 +170,12 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 child: CustomPaint(
                   size: viewport,
                   painter: _InfiniteWorldPainter(
+                    project: proj,
                     scenes: proj.scenes,
                     pan: _pan,
                     zoom: _zoom,
-                    cardW: _cardW,
-                    cardH: _labelH + _cardPreviewH,
+                    labelH: _labelH,
+                    sizeForScene: (sc) => _scenePreviewSize(proj, sc),
                   ),
                 ),
               ),
@@ -211,7 +238,7 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 children: [
                   InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => _fitAllScenes(viewport, proj.scenes),
+                    onTap: () => _fitAllScenes(viewport, proj),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 6),
@@ -309,6 +336,10 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
     final isDragging = _draggingSceneId == sc.id;
     final isStart = proj.startSceneId == sc.id;
     final genreColor = _genreColor(sc.sceneType);
+    final cardSize = _scenePreviewSize(proj, sc);
+    final ts = sc.tileSize ?? proj.tileSize;
+    final pxW = sc.widthTiles * ts;
+    final pxH = sc.heightTiles * ts;
 
     return Positioned(
       left: screenX,
@@ -352,7 +383,7 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
             }
           },
           child: SizedBox(
-            width: _cardW,
+            width: cardSize.width,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -402,11 +433,11 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                   ),
                 ),
 
-                // Minimalist Scene Map Preview Box
+                // Proportional Scene Map Preview Box (reflects real Scene & View sizes!)
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: _cardW,
-                  height: _cardPreviewH,
+                  duration: const Duration(milliseconds: 160),
+                  width: cardSize.width,
+                  height: cardSize.height,
                   decoration: BoxDecoration(
                     color: const Color(0xFF15192B),
                     borderRadius: BorderRadius.circular(8),
@@ -430,12 +461,36 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(6),
-                    child: CustomPaint(
-                      painter: _MiniScenePreviewPainter(
-                        project: proj,
-                        scene: sc,
-                        cache: widget.controller.imageCache,
-                      ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CustomPaint(
+                          painter: _MiniScenePreviewPainter(
+                            project: proj,
+                            scene: sc,
+                            cache: widget.controller.imageCache,
+                          ),
+                        ),
+                        Positioned(
+                          right: 4,
+                          bottom: 3,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xB80E101A),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              '${pxW}×$pxH',
+                              style: const TextStyle(
+                                fontSize: 8,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -619,18 +674,20 @@ class _DockActionBtn extends StatelessWidget {
 }
 
 class _InfiniteWorldPainter extends CustomPainter {
+  final GameProject project;
   final List<GameScene> scenes;
   final Offset pan;
   final double zoom;
-  final double cardW;
-  final double cardH;
+  final double labelH;
+  final Size Function(GameScene) sizeForScene;
 
   _InfiniteWorldPainter({
+    required this.project,
     required this.scenes,
     required this.pan,
     required this.zoom,
-    required this.cardW,
-    required this.cardH,
+    required this.labelH,
+    required this.sizeForScene,
   });
 
   @override
@@ -660,16 +717,18 @@ class _InfiniteWorldPainter extends CustomPainter {
     final arrowFill = Paint()..color = const Color(0xFF2CE8F5);
 
     for (final src in scenes) {
+      final srcSz = sizeForScene(src);
       for (final targetId in src.linkedSceneIds()) {
         final dst = byId[targetId];
         if (dst == null) continue;
+        final dstSz = sizeForScene(dst);
         final p1 = Offset(
-          (src.worldX + cardW) * zoom + pan.dx,
-          (src.worldY + cardH * 0.56) * zoom + pan.dy,
+          (src.worldX + srcSz.width) * zoom + pan.dx,
+          (src.worldY + labelH + srcSz.height * 0.5) * zoom + pan.dy,
         );
         final p2 = Offset(
           dst.worldX * zoom + pan.dx,
-          (dst.worldY + cardH * 0.56) * zoom + pan.dy,
+          (dst.worldY + labelH + dstSz.height * 0.5) * zoom + pan.dy,
         );
         final dx = (p2.dx - p1.dx).abs() * 0.45 + 24 * zoom;
         final path = Path()
@@ -716,8 +775,10 @@ class _MiniScenePreviewPainter extends CustomPainter {
     final cellW = size.width / scene.widthTiles;
     final cellH = size.height / scene.heightTiles;
     final cell = cellW < cellH ? cellW : cellH;
-    final offX = (size.width - scene.widthTiles * cell) * 0.5;
-    final offY = (size.height - scene.heightTiles * cell) * 0.5;
+    final mapW = scene.widthTiles * cell;
+    final mapH = scene.heightTiles * cell;
+    final offX = (size.width - mapW) * 0.5;
+    final offY = (size.height - mapH) * 0.5;
 
     final tileset = project.findTileset(scene.tilesetId);
     final tsImg = tileset != null ? cache.tilesetImage(tileset.id) : null;
@@ -743,12 +804,74 @@ class _MiniScenePreviewPainter extends CustomPainter {
       }
     }
 
+    // Subtle tile grid so blank/empty scenes clearly show their dimensions
+    if (cell >= 3.5) {
+      final gridPaint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.06)
+        ..strokeWidth = 0.6;
+      for (int x = 1; x < scene.widthTiles; x++) {
+        final gx = offX + x * cell;
+        canvas.drawLine(Offset(gx, offY), Offset(gx, offY + mapH), gridPaint);
+      }
+      for (int y = 1; y < scene.heightTiles; y++) {
+        final gy = offY + y * cell;
+        canvas.drawLine(Offset(offX, gy), Offset(offX + mapW, gy), gridPaint);
+      }
+    }
+
     for (final a in scene.actors) {
       canvas.drawRect(
         Rect.fromLTWH(offX + a.x * cell, offY + a.y * cell, cell, cell),
         Paint()..color = a.isEnemy ? const Color(0xFFFF0044) : const Color(0xFFFEE761),
       );
     }
+
+    // Live cyan dashed Camera View Frame reflecting project.resolutionWidth x resolutionHeight!
+    final ts = (scene.tileSize ?? project.tileSize).toDouble();
+    final pxToCard = cell / ts;
+    final viewW = (project.resolutionWidth / scene.camera.zoom) * pxToCard;
+    final viewH = (project.resolutionHeight / scene.camera.zoom) * pxToCard;
+    double vx = offX;
+    double vy = offY;
+    if (scene.camera.mode == CameraMode.fixedPoint) {
+      vx = offX + scene.camera.fixedX * cell - viewW * 0.5;
+      vy = offY + scene.camera.fixedY * cell - viewH * 0.5;
+    }
+    final viewRect = Rect.fromLTWH(
+      vx.clamp(offX, offX + max(0.0, mapW - viewW)),
+      vy.clamp(offY, offY + max(0.0, mapH - viewH)),
+      min(viewW, mapW),
+      min(viewH, mapH),
+    );
+    _drawDashedRect(
+      canvas,
+      viewRect.deflate(0.8),
+      Paint()
+        ..color = const Color(0xBB2CE8F5)
+        ..strokeWidth = 1.2
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  void _drawDashedRect(Canvas canvas, Rect rect, Paint paint) {
+    const double dash = 4.0;
+    const double gap = 3.0;
+    void drawEdge(Offset a, Offset b) {
+      final total = (b - a).distance;
+      if (total <= 0) return;
+      final dir = (b - a) / total;
+      double d = 0;
+      while (d < total) {
+        final end = min(d + dash, total);
+        canvas.drawLine(a + dir * d, a + dir * end, paint);
+        d += dash + gap;
+      }
+    }
+
+    drawEdge(rect.topLeft, rect.topRight);
+    drawEdge(rect.topRight, rect.bottomRight);
+    drawEdge(rect.bottomRight, rect.bottomLeft);
+    drawEdge(rect.bottomLeft, rect.topLeft);
   }
 
   @override

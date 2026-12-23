@@ -307,5 +307,6 @@ class AppStrings extends ChangeNotifier {
     'swap_orientation': ('Đổi ngang / dọc', 'Swap Landscape / Portrait'),
     'resize_scene': ('Đổi kích cỡ Scene', 'Resize Scene'),
     'size_short': ('Cỡ', 'Size'),
+    'sync_scene_to_view': ('Đổi luôn kích cỡ Scene đang chọn khớp View', 'Also resize active Scene to match View'),
   };
 }

@@ -510,7 +510,7 @@ void main() {
       expect(find.text('Xóa'), findsOneWidget);
 
       // Change View Size via the bottom-left View Size pill -> select PICO-8 (128x128)
-      await tester.tap(find.text('256×144'));
+      await tester.tap(find.byIcon(Icons.aspect_ratio));
       await tester.pumpAndSettle();
       expect(find.text('Kích cỡ View (Màn hình game)'), findsOneWidget);
       await tester.tap(find.text('PICO-8 (128×128)'));
@@ -519,7 +519,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.project!.resolutionWidth, 128);
       expect(controller.project!.resolutionHeight, 128);
-      expect(find.text('128×128'), findsOneWidget);
+      expect(find.text('128×128'), findsAtLeastNWidgets(1));
 
       // Delete the newly created Scene via the contextual dock "Xóa" button
       await tester.tap(find.text('Xóa'));

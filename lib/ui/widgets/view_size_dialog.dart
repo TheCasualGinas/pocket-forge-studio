@@ -34,8 +34,12 @@ Future<bool> showViewSizeDialog({
   if (proj == null) return false;
 
   final s = strings;
-  final ts = proj.tileSize.clamp(4, 64);
+  final activeScene = controller.currentScene;
+  final ts = (activeScene?.tileSize ?? proj.tileSize).clamp(4, 64);
   bool usePixels = true;
+  bool syncSceneToView = activeScene != null &&
+      activeScene.widthTiles * ts == proj.resolutionWidth &&
+      activeScene.heightTiles * ts == proj.resolutionHeight;
   final wCtrl = TextEditingController(text: '${proj.resolutionWidth}');
   final hCtrl = TextEditingController(text: '${proj.resolutionHeight}');
 
@@ -193,7 +197,21 @@ Future<bool> showViewSizeDialog({
                           fontSize: 11, color: Color(0xFF2CE8F5)),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  if (activeScene != null) ...[
+                    const SizedBox(height: 4),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: syncSceneToView,
+                      title: Text(
+                        s.t('sync_scene_to_view'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onChanged: (v) => setD(() => syncSceneToView = v ?? false),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
                   Text(
                     s.t('presets'),
                     style: const TextStyle(
@@ -240,8 +258,16 @@ Future<bool> showViewSizeDialog({
               ),
               onPressed: () {
                 controller.pushUndoSnapshot();
-                proj.resolutionWidth = parsedPxW();
-                proj.resolutionHeight = parsedPxH();
+                final nextW = parsedPxW();
+                final nextH = parsedPxH();
+                proj.resolutionWidth = nextW;
+                proj.resolutionHeight = nextH;
+                if (syncSceneToView && activeScene != null) {
+                  activeScene.resize(
+                    (nextW / ts).ceil().clamp(4, 120),
+                    (nextH / ts).ceil().clamp(4, 120),
+                  );
+                }
                 controller.markDirty();
                 Navigator.of(ctx).pop(true);
               },
