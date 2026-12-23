@@ -1,8 +1,8 @@
 {
-  "version": "0.3.5",
-  "versionCode": 8,
-  "title": "PocketForge Studio v0.3.5",
-  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.5.apk",
-  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.5",
-  "releaseNotes": "- Proportional World Canvas scene cards: Scene boxes now animate and resize faithfully to match their real pixel/tile dimensions & aspect ratio\n- Added subtle tile grid, pixel dimension badge, and live cyan dashed Camera View frame on every Scene card\n- Added 'Also resize active Scene to match View' toggle inside View Size dialog"
+  "version": "0.3.6",
+  "versionCode": 9,
+  "title": "PocketForge Studio v0.3.6",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.6.apk",
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.6",
+  "releaseNotes": "- Unified Project Resolution in Project Settings: removed per-scene resolution selection and dashed split-frame on World Canvas cards\n- Changing Project Resolution (Pixels/Tiles, Tile Size, Presets, Save Preset) automatically updates all Scenes uniformly\n- Added Shrink Warning Confirmation dialog when reducing size below original (warns about cropping tiles and moving/losing outer sprites)"
 }
