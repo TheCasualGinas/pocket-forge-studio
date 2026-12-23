@@ -1,8 +1,8 @@
 {
-  "version": "0.3.2",
-  "versionCode": 5,
-  "title": "PocketForge Studio v0.3.2",
-  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.2.apk",
-  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.2",
-  "releaseNotes": "- Fixed SocketException on Android/Xiaomi Wi-Fi by routing Auto-Update checks & APK downloads through Android native HttpURLConnection (respects system Proxy, VPN, Private DNS)\n- Added jsDelivr Cloudflare CDN mirror (Vietnam PoP) as 2nd check tier\n- Added ACCESS_NETWORK_STATE permission & alternate APK download fallback\n- Improved error SnackBar readability (crisp white text on dark red)"
+  "version": "0.3.3",
+  "versionCode": 6,
+  "title": "PocketForge Studio v0.3.3",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.3.apk",
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.3",
+  "releaseNotes": "- Added visible Delete Scene button (with confirmation & 1-tap Undo) on World Canvas contextual dock and inside Scene Settings\n- Added full View Size (Game Viewport) editor with Pixels/Tiles toggle, Portrait/Landscape swap, custom dimensions (64-1920px), and 8 built-in presets\n- Added Resize Scene button directly on World Canvas dock & Scene Settings (Pixels/Tiles, Tile Size, Presets)\n- Compact vertical icon+label dock buttons so all 6 scene actions fit cleanly on mobile screens without horizontal scrolling"
 }
