@@ -308,5 +308,17 @@ class AppStrings extends ChangeNotifier {
     'resize_scene': ('Đổi kích cỡ Scene', 'Resize Scene'),
     'size_short': ('Cỡ', 'Size'),
     'sync_scene_to_view': ('Đổi luôn kích cỡ Scene đang chọn khớp View', 'Also resize active Scene to match View'),
+    'project_resolution': ('Độ phân giải Project', 'Project Resolution'),
+    'project_resolution_hint': (
+      'Áp dụng chung cho tất cả Scene, khung camera và game xuất ra.',
+      'Applies uniformly to all Scenes, camera viewport, and exported game.'
+    ),
+    'shrink_confirm_title': ('Cảnh báo thu hẹp kích cỡ', 'Confirm Smaller Size'),
+    'shrink_confirm_body': (
+      'Kích cỡ mới nhỏ hơn kích cỡ gốc. Khi thu hẹp, phần bản đồ ngoài mép sẽ bị cắt và các sprite / vật thể ở vùng ngoài có thể bị dịch chuyển hoặc mất vị trí. Bạn có chắc muốn tiếp tục?',
+      'The new size is smaller than the original. Shrinking will crop outer map tiles and may move or lose sprites/objects outside the new bounds. Continue?'
+    ),
+    'confirm_shrink': ('Vẫn thu hẹp', 'Confirm Shrink'),
+    'inherited_project_size': ('Dùng chung độ phân giải Project', 'Uses Project Resolution'),
   };
 }

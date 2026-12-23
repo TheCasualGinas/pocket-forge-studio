@@ -11,7 +11,6 @@ import 'package:pocket_forge/ui/screens/project_tab.dart';
 import 'package:pocket_forge/ui/screens/scene_editor_tab.dart';
 import 'package:pocket_forge/ui/screens/world_canvas_tab.dart';
 import 'package:pocket_forge/ui/widgets/update_dialog.dart';
-import 'package:pocket_forge/ui/widgets/view_size_dialog.dart';
 
 enum _StudioSection { world, sceneDetail, assets, projectSettings }
 
@@ -286,13 +285,6 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                           case 'assets':
                             setState(() => _section = _StudioSection.assets);
                             break;
-                          case 'view_size':
-                            await showViewSizeDialog(
-                              context: context,
-                              controller: widget.controller,
-                              strings: s,
-                            );
-                            break;
                           case 'settings':
                             setState(
                                 () => _section = _StudioSection.projectSettings);
@@ -320,19 +312,9 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             children: [
                               const Icon(Icons.animation, size: 17),
                               const SizedBox(width: 8),
-                              Text(s.t('tab_assets')),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'view_size',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.aspect_ratio,
-                                  size: 17, color: Color(0xFF2CE8F5)),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${s.t('view_size')} (${proj.resolutionWidth}×${proj.resolutionHeight})',
+                              Flexible(
+                                child: Text(s.t('tab_assets'),
+                                    overflow: TextOverflow.ellipsis),
                               ),
                             ],
                           ),
@@ -343,7 +325,10 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             children: [
                               const Icon(Icons.tune, size: 17),
                               const SizedBox(width: 8),
-                              Text('${s.t('tab_project')} & Export'),
+                              Flexible(
+                                child: Text('${s.t('tab_project')} & Export',
+                                    overflow: TextOverflow.ellipsis),
+                              ),
                             ],
                           ),
                         ),
@@ -353,7 +338,10 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             children: [
                               const Icon(Icons.history, size: 17),
                               const SizedBox(width: 8),
-                              Text(s.t('backups')),
+                              Flexible(
+                                child: Text(s.t('backups'),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
                             ],
                           ),
                         ),
@@ -364,8 +352,11 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                               const Icon(Icons.system_update,
                                   size: 17, color: Color(0xFF63C74D)),
                               const SizedBox(width: 8),
-                              Text(
-                                '${s.t('check_update')} (v${UpdateService.currentVersion})',
+                              Flexible(
+                                child: Text(
+                                  '${s.t('check_update')} (v${UpdateService.currentVersion})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                           ),
@@ -376,7 +367,12 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             children: [
                               const Icon(Icons.translate, size: 17),
                               const SizedBox(width: 8),
-                              Text('Language: ${s.isVi ? 'Tiếng Việt' : 'English'}'),
+                              Flexible(
+                                child: Text(
+                                  'Language: ${s.isVi ? 'Tiếng Việt' : 'English'}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -387,7 +383,10 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             children: [
                               const Icon(Icons.home_outlined, size: 17),
                               const SizedBox(width: 8),
-                              Text(s.t('back_to_hub')),
+                              Flexible(
+                                child: Text(s.t('back_to_hub'),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
                             ],
                           ),
                         ),

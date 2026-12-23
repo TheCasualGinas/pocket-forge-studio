@@ -489,37 +489,23 @@ void main() {
       expect(find.byIcon(Icons.menu), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow), findsOneWidget);
 
-      // Tap "+" button -> opens New Scene popup with required Name, Tiles/Pixels toggle, and Save Preset
+      // Tap "+" button -> opens streamlined New Scene popup (Name + Genre, inherits Project Resolution)
       await tester.tap(find.byIcon(Icons.add));
       await tester.pumpAndSettle();
       expect(find.text('Tạo Scene mới'), findsOneWidget);
-      expect(find.text('Tiles'), findsOneWidget);
-      expect(find.text('Pixels'), findsOneWidget);
-      expect(find.text('Lưu Preset'), findsOneWidget);
+      expect(find.textContaining('Dùng chung độ phân giải Project'), findsOneWidget);
 
       // Confirm creating the new Scene
       await tester.tap(find.text('Xác nhận'));
       await tester.pumpAndSettle();
       expect(controller.project!.scenes.length, 5);
 
-      // Contextual Scene dock appears after creating/selecting scene: Map | Object | Events | Cỡ | Xóa
+      // Contextual Scene dock appears: Map | Object | Events | Genre | Xóa (no per-scene Size button)
       expect(find.text('Map'), findsOneWidget);
       expect(find.text('Object'), findsOneWidget);
       expect(find.text('Events'), findsOneWidget);
-      expect(find.text('Cỡ'), findsOneWidget);
+      expect(find.text('Cỡ'), findsNothing);
       expect(find.text('Xóa'), findsOneWidget);
-
-      // Change View Size via the bottom-left View Size pill -> select PICO-8 (128x128)
-      await tester.tap(find.byIcon(Icons.aspect_ratio));
-      await tester.pumpAndSettle();
-      expect(find.text('Kích cỡ View (Màn hình game)'), findsOneWidget);
-      await tester.tap(find.text('PICO-8 (128×128)'));
-      await tester.pump();
-      await tester.tap(find.text('Xác nhận'));
-      await tester.pumpAndSettle();
-      expect(controller.project!.resolutionWidth, 128);
-      expect(controller.project!.resolutionHeight, 128);
-      expect(find.text('128×128'), findsAtLeastNWidgets(1));
 
       // Delete the newly created Scene via the contextual dock "Xóa" button
       await tester.tap(find.text('Xóa'));
@@ -530,7 +516,31 @@ void main() {
       expect(controller.project!.scenes.length, 4);
       expect(find.byType(SnackBar), findsNothing);
 
-      // Select first scene to enter Map mode and verify Landscape renders with zero overflow
+      // Open Project Settings via top menu -> change Project Resolution to smaller PICO-8 (128x128) -> requires shrink confirmation!
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dự án & Export'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Độ phân giải Project'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lưu Preset'), findsOneWidget);
+      await tester.tap(find.text('PICO-8 (128×128)'));
+      await tester.pump();
+      await tester.tap(find.text('Xác nhận'));
+      await tester.pumpAndSettle();
+      // Must show shrink warning confirmation dialog!
+      expect(find.text('Cảnh báo thu hẹp kích cỡ'), findsOneWidget);
+      await tester.tap(find.text('Vẫn thu hẹp'));
+      await tester.pumpAndSettle();
+      expect(controller.project!.resolutionWidth, 128);
+      expect(controller.project!.resolutionHeight, 128);
+      expect(controller.project!.tileSize, 8);
+      expect(controller.project!.scenes.first.widthTiles, 16);
+      expect(controller.project!.scenes.first.heightTiles, 16);
+
+      // Return to World Canvas, enter Map mode, verify Landscape renders with zero overflow
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(controller.project!.scenes.first.name));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Map'));

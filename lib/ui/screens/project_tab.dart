@@ -135,7 +135,7 @@ class ProjectTab extends StatelessWidget {
                 const SizedBox(height: 10),
                 InkWell(
                   borderRadius: BorderRadius.circular(10),
-                  onTap: () => showViewSizeDialog(
+                  onTap: () => showProjectResolutionDialog(
                     context: context,
                     controller: controller,
                     strings: s,
@@ -158,15 +158,15 @@ class ProjectTab extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                s.t('view_size'),
+                                s.t('project_resolution'),
                                 style: const TextStyle(
                                     fontSize: 11, color: Colors.white60),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${proj.resolutionWidth} × ${proj.resolutionHeight} px',
+                                '${proj.resolutionWidth} × ${proj.resolutionHeight} px  •  ${(proj.resolutionWidth / proj.tileSize).ceil()}×${(proj.resolutionHeight / proj.tileSize).ceil()} tiles (${proj.tileSize}px)',
                                 style: const TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF2CE8F5),
                                 ),

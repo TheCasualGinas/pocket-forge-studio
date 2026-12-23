@@ -605,20 +605,6 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                   '${s.t('camera_zoom')}: ${scene.camera.zoom.toStringAsFixed(2)}x',
                   style: const TextStyle(fontSize: 12, color: Color(0xFFFEE761)),
                 ),
-                ActionChip(
-                  avatar: const Icon(Icons.aspect_ratio,
-                      size: 14, color: Color(0xFF2CE8F5)),
-                  label: Text(
-                    'View: ${proj.resolutionWidth}×${proj.resolutionHeight}',
-                    style:
-                        const TextStyle(fontSize: 11, color: Color(0xFF2CE8F5)),
-                  ),
-                  onPressed: () => showViewSizeDialog(
-                    context: context,
-                    controller: widget.controller,
-                    strings: s,
-                  ),
-                ),
                 ChoiceChip(
                   label: Text(s.t('cam_followPlayer'),
                       style: const TextStyle(fontSize: 11)),
@@ -1315,114 +1301,11 @@ class _SceneEditorTabState extends State<SceneEditorTab> {
                   widget.controller.markDirty();
                 },
               ),
-              const SizedBox(height: 10),
-              // Scene Map Size (Tiles / Pixels / Tile Size / Presets)
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () async {
-                  final ok = await showResizeSceneDialog(
-                    context: ctx,
-                    controller: widget.controller,
-                    scene: scene,
-                    strings: s,
-                  );
-                  if (ok) {
-                    setModalState(() {});
-                  }
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF111526),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF343D5E)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.photo_size_select_large,
-                          size: 18, color: Color(0xFFFEE761)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.t('resize_scene'),
-                              style: const TextStyle(
-                                  fontSize: 11, color: Colors.white60),
-                            ),
-                            Text(
-                              '${scene.widthTiles}×${scene.heightTiles} tiles (${scene.widthTiles * (scene.tileSize ?? proj.tileSize)}×${scene.heightTiles * (scene.tileSize ?? proj.tileSize)} px)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFFEE761),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.edit, size: 17, color: Colors.white54),
-                    ],
-                  ),
-                ),
-              ),
               const Divider(height: 24),
               Text(s.t('camera_settings'),
                   style: const TextStyle(
                       color: Color(0xFFFEE761), fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              // View Size (Game Viewport / Camera Frame Resolution)
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () async {
-                  final ok = await showViewSizeDialog(
-                    context: ctx,
-                    controller: widget.controller,
-                    strings: s,
-                  );
-                  if (ok) setModalState(() {});
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF111526),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF343D5E)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.aspect_ratio,
-                          size: 18, color: Color(0xFF2CE8F5)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.t('view_size'),
-                              style: const TextStyle(
-                                  fontSize: 11, color: Colors.white60),
-                            ),
-                            Text(
-                              '${proj.resolutionWidth} × ${proj.resolutionHeight} px',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF2CE8F5),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.edit, size: 17, color: Colors.white54),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               DropdownButtonFormField<CameraMode>(
                 isExpanded: true,
                 initialValue: scene.camera.mode,

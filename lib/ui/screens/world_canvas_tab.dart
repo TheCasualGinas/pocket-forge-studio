@@ -229,71 +229,35 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 ),
               ),
 
-            // Compact zoom indicator + View Size pill (bottom-left)
+            // Compact zoom indicator / Fit-View button (bottom-left)
             Positioned(
               left: 12,
               bottom: selectedScene != null ? 72 : 14,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _fitAllScenes(viewport, proj),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xDD171B2E),
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => _fitAllScenes(viewport, proj),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xDD171B2E),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF343D5E)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.center_focus_strong,
-                              size: 14, color: Colors.white70),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${(_zoom * 100).round()}%',
-                            style: const TextStyle(
-                                fontSize: 11, color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                    ),
+                    border: Border.all(color: const Color(0xFF343D5E)),
                   ),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => showViewSizeDialog(
-                      context: context,
-                      controller: widget.controller,
-                      strings: s,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xDD171B2E),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF343D5E)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.center_focus_strong,
+                          size: 14, color: Colors.white70),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${(_zoom * 100).round()}%',
+                        style: const TextStyle(
+                            fontSize: 11, color: Colors.white70),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.aspect_ratio,
-                              size: 14, color: Color(0xFF2CE8F5)),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${proj.resolutionWidth}×${proj.resolutionHeight}',
-                            style: const TextStyle(
-                                fontSize: 11, color: Color(0xFF2CE8F5)),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
 
@@ -541,17 +505,6 @@ class _WorldCanvasTabState extends State<WorldCanvasTab> {
                 label: 'Events',
                 color: const Color(0xFFFEE761),
                 onTap: () => widget.onOpenSceneDetail(sc, 2),
-              ),
-              _DockActionBtn(
-                icon: Icons.photo_size_select_large,
-                label: s.t('size_short'),
-                color: const Color(0xFFFEAE34),
-                onTap: () => showResizeSceneDialog(
-                  context: context,
-                  controller: widget.controller,
-                  scene: sc,
-                  strings: s,
-                ),
               ),
               PopupMenuButton<SceneType>(
                 tooltip: s.t('scene_type'),
@@ -825,53 +778,6 @@ class _MiniScenePreviewPainter extends CustomPainter {
         Paint()..color = a.isEnemy ? const Color(0xFFFF0044) : const Color(0xFFFEE761),
       );
     }
-
-    // Live cyan dashed Camera View Frame reflecting project.resolutionWidth x resolutionHeight!
-    final ts = (scene.tileSize ?? project.tileSize).toDouble();
-    final pxToCard = cell / ts;
-    final viewW = (project.resolutionWidth / scene.camera.zoom) * pxToCard;
-    final viewH = (project.resolutionHeight / scene.camera.zoom) * pxToCard;
-    double vx = offX;
-    double vy = offY;
-    if (scene.camera.mode == CameraMode.fixedPoint) {
-      vx = offX + scene.camera.fixedX * cell - viewW * 0.5;
-      vy = offY + scene.camera.fixedY * cell - viewH * 0.5;
-    }
-    final viewRect = Rect.fromLTWH(
-      vx.clamp(offX, offX + max(0.0, mapW - viewW)),
-      vy.clamp(offY, offY + max(0.0, mapH - viewH)),
-      min(viewW, mapW),
-      min(viewH, mapH),
-    );
-    _drawDashedRect(
-      canvas,
-      viewRect.deflate(0.8),
-      Paint()
-        ..color = const Color(0xBB2CE8F5)
-        ..strokeWidth = 1.2
-        ..style = PaintingStyle.stroke,
-    );
-  }
-
-  void _drawDashedRect(Canvas canvas, Rect rect, Paint paint) {
-    const double dash = 4.0;
-    const double gap = 3.0;
-    void drawEdge(Offset a, Offset b) {
-      final total = (b - a).distance;
-      if (total <= 0) return;
-      final dir = (b - a) / total;
-      double d = 0;
-      while (d < total) {
-        final end = min(d + dash, total);
-        canvas.drawLine(a + dir * d, a + dir * end, paint);
-        d += dash + gap;
-      }
-    }
-
-    drawEdge(rect.topLeft, rect.topRight);
-    drawEdge(rect.topRight, rect.bottomRight);
-    drawEdge(rect.bottomRight, rect.bottomLeft);
-    drawEdge(rect.bottomLeft, rect.topLeft);
   }
 
   @override
