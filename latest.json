@@ -1,0 +1,8 @@
+{
+  "version": "0.3.1",
+  "versionCode": 4,
+  "title": "PocketForge Studio v0.3.1",
+  "apkUrl": "https://raw.githubusercontent.com/TheCasualGinas/pocket-forge-studio/apk-releases/PocketForge-Studio-v0.3.1.apk",
+  "releasePageUrl": "https://github.com/TheCasualGinas/pocket-forge-studio/releases/tag/v0.3.1",
+  "releaseNotes": "- Zero-rate-limit in-app Auto-Update via CDN latest.json + 3-tier fallback\n- Clear error reporting (never mistakes network/rate-limit errors for 'up to date')\n- Automatic Android 8+ 'Install unknown apps' permission check & one-tap retry without re-downloading\n- Check Update button added to Studio [≡] Menu, Project & Export, and Project Hub\n- Includes all v0.3.0 features: minimalist single top menu bar, infinite World Canvas, long-press drag, Scene size presets, Auto-Save, Rolling Backups & Undo/Redo"
+}
